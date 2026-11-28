@@ -1228,6 +1228,37 @@ soundfont" for a user's own.
   test MIDlets and Doom RPG); a soundfont other than GeneralUser GS made on
   first use.
 
+## 2026-11-28 - libffi leaves x18 alone on aarch64
+
+x18 is not the guest's (miniBox's MACHINE-SPEC, "aarch64"): Windows keeps
+the thread's TEB in it and macOS zeroes it when it likes, so the core is
+built with `-ffixed-x18`. libffi's assembly does not care about compiler
+flags: on aarch64 its Go closures pass their static chain in x18, so
+`ffi_call_SYSV` wrote it (1 instruction) and `ffi_go_closure_SYSV` read it
+(2). Found by scanning the aarch64 nightly of 2026-11-28 for instructions
+that touch x18; that `ffi_call_SYSV` runs on every native call the VM makes
+is what made it matter.
+
+- **libffi patch 0001** turns Go closures off on aarch64, which is what
+  libffi already does on Apple systems and Windows, for the same reason ("iOS
+  and Windows reserve x18 for the system"). HotSpot's Zero never makes a Go
+  closure (OpenJDK turns them off itself on Apple systems), and the layout of
+  `ffi_cif` does not depend on them, so nothing else changes. x86-64 uses
+  another file and is not touched.
+- **`build-guest.sh` builds libffi with its patches.** It built libffi from
+  the submodule's commit alone, and kept a built libffi forever; now it lays
+  `patches/libffi` over the commit and builds again when either changes
+  (what was built is named in `libffi/.built-from`).
+- **Measured**: libffi built for the guest as `build-guest.sh` builds it,
+  without the patch: `ffi_go_closure_SYSV` 2 and `ffi_call_SYSV` 1
+  instructions using x18, as in the nightly; with it: none, and no Go
+  closure symbols. miniBox's `check-wbx.sh` fails an aarch64 core that
+  touches x18 (chimera-common-minibox#15); with that change in, it would have
+  failed this core's nightly on exactly these three, beside libgcc's
+  `__multf3` and `__divtf3`, which that change fixes.
+- **Not run**: the core itself and its test script, on this machine (no JDK
+  21 to build OpenJDK with). CI builds and tests both CPUs.
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none

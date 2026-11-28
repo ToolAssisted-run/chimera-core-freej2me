@@ -1,0 +1,22 @@
+diff --git a/src/aarch64/ffitarget.h b/src/aarch64/ffitarget.h
+index d5622e1..a524dac 100644
+--- a/src/aarch64/ffitarget.h
++++ b/src/aarch64/ffitarget.h
+@@ -83,11 +83,13 @@ typedef enum ffi_abi
+ 
+ #if defined (__APPLE__)
+ #define FFI_EXTRA_CIF_FIELDS unsigned aarch64_nfixedargs
+-#elif !defined(_WIN32)
+-/* iOS and Windows reserve x18 for the system.  Disable Go closures until
+-   a new static chain is chosen.  */
+-#define FFI_GO_CLOSURES 1
+ #endif
++/* iOS and Windows reserve x18 for the system.  Disable Go closures until
++   a new static chain is chosen.
++   Chimera: so does miniBox, whose guests run on Linux, Windows and macOS
++   alike and leave x18 alone (its MACHINE-SPEC, "aarch64"). Go closures pass
++   their static chain in x18, so they are off here as on those systems;
++   HotSpot's Zero, the only user of this libffi, never makes one.  */
+ 
+ #ifndef _WIN32
+ /* No complex type on Windows */
