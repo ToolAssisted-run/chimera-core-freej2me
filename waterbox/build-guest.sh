@@ -75,16 +75,25 @@ case "$arch" in
 esac
 gcc_guest="gcc -specs=$sr/lib/musl-gcc.specs $cpu_flags -mstack-protector-guard=global -fno-stack-protector -fno-pic -fno-pie"
 
-# libffi, from its git tree (autogen.sh makes its configure)
-if [ ! -f "$g/libffi/lib/libffi.a" ]; then
-	rm -rf "$g/libffi-src" "$g/libffi-build"
+# libffi, from its git tree with patches/libffi laid over it (autogen.sh makes
+# its configure). Built again when the commit or a patch changes: what was
+# built is named in libffi/.built-from. (It used to be kept once built, and
+# built from the commit alone.)
+ffi_from="$(git -C "$root/extern/libffi" rev-parse HEAD) $(cat "$root"/patches/libffi/*.patch 2>/dev/null | cksum)"
+if [ ! -f "$g/libffi/lib/libffi.a" ] || [ "$(cat "$g/libffi/.built-from" 2>/dev/null)" != "$ffi_from" ]; then
+	rm -rf "$g/libffi" "$g/libffi-src" "$g/libffi-build"
 	mkdir -p "$g/libffi-src" "$g/libffi-build"
 	(cd "$root/extern/libffi" && git archive HEAD) | tar -x -C "$g/libffi-src"
+	for p in "$root"/patches/libffi/*.patch; do
+		[ -e "$p" ] || continue
+		(cd "$g/libffi-src" && git apply "$p")
+	done
 	(cd "$g/libffi-src" && logged "$g/libffi-autogen.log" ./autogen.sh)
 	(cd "$g/libffi-build" && logged "$g/libffi-configure.log" "$g/libffi-src/configure" --host="$arch-linux-musl" \
 		--build="$arch-pc-linux-gnu" --prefix="$g/libffi" --disable-shared --enable-static --disable-exec-static-tramp \
 		--disable-docs --with-pic=no CC="$gcc_guest -O2" CFLAGS=)
 	logged "$g/libffi-make.log" make -C "$g/libffi-build" -j "$jobs" install
+	echo "$ffi_from" > "$g/libffi/.built-from"
 fi
 
 # HotSpot and the native libraries
