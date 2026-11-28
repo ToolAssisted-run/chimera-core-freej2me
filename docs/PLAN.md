@@ -566,8 +566,25 @@ is what made it matter.
   touches x18 (chimera-common-minibox#15); with that change in, it would have
   failed this core's nightly on exactly these three, beside libgcc's
   `__multf3` and `__divtf3`, which that change fixes.
-- **Not run**: the core itself and its test script, on this machine (no JDK
-  21 to build OpenJDK with). CI builds and tests both CPUs.
+- **The patch was skipped at first, and nothing said so.** `build/` is
+  inside this repository, and `git apply` run in a folder of a repository
+  takes the patch's paths from the repository's top and skips every file
+  outside that folder without an error: the first core built had libffi
+  unpatched. miniBox's new check failed it (`ffi_go_closure_SYSV` 2,
+  `ffi_call_SYSV` 1). `build-guest.sh` now keeps git from looking above the
+  copy (`GIT_CEILING_DIRECTORIES`) and stops when a patch applies to nothing.
+- **libffi installs into `lib` on any distribution.** Its library went to
+  `lib/../$(gcc -print-multi-os-directory)`, which is `lib64` on Fedora, and
+  the link, which reads `libffi/lib`, did not find it.
+  `--disable-multi-os-directory` keeps it in `lib`; on Ubuntu, which says
+  `../lib`, nothing changes. libffi is also built again when this script
+  changes (its configure options), not only its commit or patches.
+- **The core**, built on Fedora Asahi (Apple M1, aarch64) against miniBox
+  with chimera-common-minibox#15: `check-wbx.sh` finds no x18 and the test
+  script passed 39, failed 0 and skipped 5 (the games, which are not on
+  this machine).
+- **Not tried**: Windows on aarch64 and an Apple silicon Mac; a commercial
+  game.
 
 ## Not done
 
