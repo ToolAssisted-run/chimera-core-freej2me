@@ -82,6 +82,13 @@ static int g_axis[kAxes] = { 32768, 32768 };
 /* ---- the picture and the sound ---- */
 #define MAX_PIXELS (1024 * 1024)
 static uint32_t *g_picture;
+/* Screen Rotation (chimera#684): the phone's screen turned a quarter turn at
+ * a time, clockwise, as FreeJ2ME's own "rotate" does when it shows the
+ * screen. The game is not told; it draws for the screen it was given, and
+ * the picture is turned here, into g_rotated. 0 leaves everything as it was
+ * before the setting existed. */
+static int g_rotation;
+static uint32_t *g_rotated;
 static int g_render = 1;
 static int g_running;
 static int16_t g_silence[DRIVER_AUDIO_FRAMES * 2];
@@ -211,6 +218,19 @@ ECL_EXPORT int Init(void)
 	setting("m3gPerspectiveCorrection", "app", persp, sizeof persp);
 	setting("m3gPerspectiveQuality", "high", quality, sizeof quality);
 	setting("dojaVersion", "200", doja, sizeof doja);
+	char rotation[8];
+	setting("rotation", "0", rotation, sizeof rotation);
+	g_rotation = -1;
+	for (int r = 0; r < 360; r += 90) {
+		char name[8];
+		snprintf(name, sizeof name, "%d", r);
+		if (!strcmp(rotation, name))
+			g_rotation = r;
+	}
+	if (g_rotation < 0) {
+		snprintf(g_loadError, sizeof g_loadError, "error.rotation" TEXT_ARG "%s", rotation);
+		return 0;
+	}
 	const int soundfont = wbx_setting_bool("customSoundfont", 0);
 	if (strcmp(fps, "off")) {
 		const int n = atoi(fps);
@@ -297,6 +317,9 @@ ECL_EXPORT int Init(void)
 		fjs[i] = fj[i];
 
 	g_picture = alloc_invisible(MAX_PIXELS * sizeof(uint32_t));
+	/* made at every rotation, 0 too, so that the machine's memory is laid
+	 * out the same whatever the rotation */
+	g_rotated = alloc_invisible(MAX_PIXELS * sizeof(uint32_t));
 	driver_set_video_buffer(g_picture, MAX_PIXELS);
 	if (!driver_start(CORE_CLASSPATH, game, width, height, fjs, nfj)) {
 		snprintf(g_loadError, sizeof g_loadError, "%s", driver_error());
@@ -345,8 +368,27 @@ ECL_EXPORT void FrameAdvance(uint64_t packed)
 		w = 240;
 		h = 320;
 	}
-	const int x = (int)((int64_t)clampi(g_axis[kTouchX], 0, 65535) * w / 65536);
-	const int y = (int)((int64_t)clampi(g_axis[kTouchY], 0, 65535) * h / 65536);
+	int x, y;
+	if (!g_rotation) {
+		x = (int)((int64_t)clampi(g_axis[kTouchX], 0, 65535) * w / 65536);
+		y = (int)((int64_t)clampi(g_axis[kTouchY], 0, 65535) * h / 65536);
+	} else {
+		/* the touch is a fraction of the picture as it is seen, turned: the
+		 * point of the phone's screen shown there (rotated_pixel's inverse) */
+		const int sw = g_rotation == 180 ? w : h, sh = g_rotation == 180 ? h : w;
+		const int sx = (int)((int64_t)clampi(g_axis[kTouchX], 0, 65535) * sw / 65536);
+		const int sy = (int)((int64_t)clampi(g_axis[kTouchY], 0, 65535) * sh / 65536);
+		if (g_rotation == 90) {
+			x = sy;
+			y = h - 1 - sx;
+		} else if (g_rotation == 180) {
+			x = w - 1 - sx;
+			y = h - 1 - sy;
+		} else {
+			x = w - 1 - sy;
+			y = sx;
+		}
+	}
 	if (!driver_frame(keys, g_held[BUTTON_TOUCH], x, y, g_held[BUTTON_SEND])) {
 		/* the program died: the machine stops where it is */
 		fprintf(stderr, "freej2me: %s\n", driver_error());
@@ -362,13 +404,55 @@ ECL_EXPORT void FrameAdvance(uint64_t packed)
 ECL_EXPORT int InputWasRead(void) { return g_running && driver_new_picture(); }
 ECL_EXPORT void SetRenderingEnabled(int on) { g_render = on != 0; }
 
+/* the picture as it is seen: the phone's screen (w x h), turned by Screen
+ * Rotation. Turned a quarter, it is h wide and w high. */
+static const uint32_t *seen_picture(int *sw, int *sh)
+{
+	int w, h;
+	const uint32_t *in = driver_video(&w, &h);
+	if (!g_rotation || !g_rotated || !in || w <= 0 || h <= 0) {
+		*sw = w;
+		*sh = h;
+		return in;
+	}
+	const int ow = g_rotation == 180 ? w : h, oh = g_rotation == 180 ? h : w;
+	for (int oy = 0; oy < oh; oy++) {
+		uint32_t *out = g_rotated + (size_t)oy * ow;
+		for (int ox = 0; ox < ow; ox++) {
+			/* the screen's pixel shown at (ox, oy) */
+			int x, y;
+			if (g_rotation == 90) {
+				x = oy;
+				y = h - 1 - ox;
+			} else if (g_rotation == 180) {
+				x = w - 1 - ox;
+				y = h - 1 - oy;
+			} else {
+				x = w - 1 - oy;
+				y = ox;
+			}
+			out[ox] = in[(size_t)y * w + x];
+		}
+	}
+	*sw = ow;
+	*sh = oh;
+	return g_rotated;
+}
 ECL_EXPORT uint32_t *GetVideoBgra(void)
 {
 	int w, h;
-	return (uint32_t *)driver_video(&w, &h);
+	return (uint32_t *)seen_picture(&w, &h);
 }
-ECL_EXPORT int GetVideoWidth(void) { int w, h; driver_video(&w, &h); return w; }
-ECL_EXPORT int GetVideoHeight(void) { int w, h; driver_video(&w, &h); return h; }
+static void seen_size(int *sw, int *sh)
+{
+	int w, h;
+	driver_video(&w, &h);
+	const int turned = g_rotation == 90 || g_rotation == 270;
+	*sw = turned ? h : w;
+	*sh = turned ? w : h;
+}
+ECL_EXPORT int GetVideoWidth(void) { int w, h; seen_size(&w, &h); return w; }
+ECL_EXPORT int GetVideoHeight(void) { int w, h; seen_size(&w, &h); return h; }
 ECL_EXPORT int GetDisplayAspectX(void) { return GetVideoWidth(); }
 ECL_EXPORT int GetDisplayAspectY(void) { return GetVideoHeight(); }
 ECL_EXPORT int GetVsyncNumerator(void) { return 60; }

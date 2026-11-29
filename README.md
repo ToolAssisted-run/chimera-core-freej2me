@@ -49,7 +49,8 @@ start from saved data: the zip Export Save Data writes.
 - **Keys**: Up, Down, Left, Right, Fire, Left Soft, Right Soft, Num 0 to Num
   9, Star, Pound, Clear and Send (the call key).
 - **Touch screen**: Touch, held where Touch X and Touch Y say.
-- **Settings**: Screen Size, Phone Keys (which maker's key codes the keys
+- **Settings**: Screen Size (the 42 FreeJ2ME-Plus offers), Screen Rotation
+  (0, 90, 180 or 270 degrees), Phone Keys (which maker's key codes the keys
   send), Frame Limit (2 to 80 pictures a second, or off), Sound, MIDI
   Synthesizers, Text Encoding, FreeJ2ME-Plus's nine compatibility settings,
   M3G perspective correction and its quality, the DoJa API version, and a

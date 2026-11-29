@@ -538,6 +538,83 @@ call key (Send). The core had no such button.
   in all columns, so the build itself is repeatable). That is the memory
   of the machine, not what the game does; its cause was not traced further.
 
+## 2026-11-29 - every screen size FreeJ2ME-Plus offers, and Screen Rotation (user-decided, 2026-11-29, chimera#684, chimera#685)
+
+Two requests from a user, both decided by the owner on 2026-11-29: offer
+every screen size FreeJ2ME-Plus itself offers, and offer its screen
+rotation. The defaults stay as they were, so a project or a movie made
+before opens and plays the same.
+
+- **Screen Size** offered 25 sizes. It now offers the 42 of FreeJ2ME-Plus,
+  in FreeJ2ME-Plus's order: the 41 of the version this core builds
+  (baca76a4, `supportedResolutions` in `FJGUI.java`) and 480x360, which
+  upstream added later (a9c2684c, "Add 480x360 resolution.", on its devel
+  branch). That upstream change only adds the size to its menus: FreeJ2ME
+  takes any size, so the version this core builds runs 480x360 unchanged.
+  The 17 new sizes are 160x128, 180x320, 208x173, 208x320, 220x220,
+  240x260, 320x180, 320x320, 345x800, 360x480, 480x320, 480x360, 480x640,
+  480x854, 640x480, 800x345 and 854x480. The default is still 240x320.
+- **Screen Rotation** (setting `rotation`): 0, 90, 180 or 270 degrees,
+  default 0, as FreeJ2ME-Plus's own "rotate" setting, with its labels (No
+  rotation, 90 degrees, ...). 90 is a quarter turn clockwise and 270 a
+  quarter turn counter-clockwise, as FreeJ2ME-Plus's standalone window
+  turns the screen (`Graphics2D.rotate` there, and its arithmetic for a
+  touch, which agrees). In FreeJ2ME-Plus the rotation is the window's only:
+  the game is not told, and draws for the screen it was given. So here it
+  is done in the core's C code, outside the Java machine: `core.c` turns
+  the picture it hands Chimera, says the turned size (a 240x320 screen
+  turned 90 degrees is a 320x240 picture), and turns a touch back, so a
+  touch lands where it is seen. FreeJ2ME's own "rotate" is not written into
+  its settings file: that would change the Java machine for nothing. The
+  setting is part of the machine all the same, for a movie that touches
+  the screen: Touch X and Touch Y are fractions of the picture as seen.
+- **The room the package declares** for the picture went from 800x800 to
+  854x854: the largest sizes are now 480x854 and 854x480, each the other
+  turned a quarter.
+
+Tested:
+
+- New tests: `j2me:screen-sizes` (each of the 42 sizes the package
+  declares gives a picture of that size; read from `waterbox.config`, so a
+  size added there is tested), `j2me:rotation` (at 90, 180 and 270 the
+  picture at each of 10 reports is the unturned run's picture turned, pixel
+  for pixel, with its size turned, and the sound and the lag frames are the
+  unturned run's; the turned runs touch where the unturned run's touch
+  point is seen, and the MIDlet's touch mark lands in the same place) and
+  `engine:rotation` (at 854x480 turned 90 degrees, Chimera's headless
+  runner shows the whole 480x854 picture, the sandbox runner's own).
+- Broken on purpose, each seen to fail: 480x360 handed to FreeJ2ME as
+  480x320 (`j2me:screen-sizes`: "wrong: 480x360:480x320"); the picture at
+  90 turned counter-clockwise (`j2me:rotation`: wrong at 90); the room left
+  at 800x800 (`engine:rotation`); and, in a build of its own, a touch at 90
+  scaled instead of turned (`j2me:rotation` failed while the pictures
+  without a touch were right).
+- The memory digest of the Java heap is not compared between rotations: the
+  heap holds a few addresses of the core's own memory, which move with the
+  length of the project's settings file. `{}` and `{"rotation":"0"}` give
+  the same digest, `{"rotation":"0" }`, one space longer, does not.
+- **The defaults are the machine of before.** A 600-frame run of the test
+  MIDlet with keys, two touches and sound, on the core of 9edfc90 and on
+  this one, with the same settings file (`{}`, and again with
+  `{"rotation":"0","screenSize":"240x320"}`): the picture, sound and lag
+  digests are the same at all 60 reports, and the last picture and all
+  1,764,000 bytes of sound are byte for byte the same. The Java heap's
+  digest differs from the first report: 8 bytes of its 64 MB, one address
+  of the core's own memory (0x36f0047ea20 before, 0x36f0047ecf0 now), as
+  the core's code grew; the Send key's change (2026-11-22) saw the same.
+  A project made before the change has no `rotation` in its settings file;
+  one made after has `"rotation":"0"`, and the heap's digest is then
+  another for the reason above, with the same game.
+- Native and sandbox are not compared in this core (the top of
+  `run-gate.sh`); the native runner runs the same `core.c`.
+- With the package in a Chimera checkout and the five commercial games:
+  the test script passed 47, failed 0, skipped 0; the window test passed 3
+  (Doom RPG included); Chimera's contract tests passed, and
+  `check-core-texts.py` found every key.
+
+Not tested: a commercial game turned or at a new size (the games the test
+script runs ran at the defaults only), and Chimera's window by hand.
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none
@@ -546,5 +623,6 @@ call key (Send). The core had no such button.
   (DoJa's save data) is not in the export yet.
 - At start-up something in the JDK asks for a socket (IPv4, stream), which
   the sandbox refuses and says so once; not traced yet.
-- FreeJ2ME's rotation, its speed settings and its other M3G settings
-  (anti-aliasing, filtering, dithering, mipmaps, fog) are not offered yet.
+- FreeJ2ME's speed settings and its other M3G settings (anti-aliasing,
+  filtering, dithering, mipmaps, fog) are not offered yet. (Its rotation is,
+  since 2026-11-29.)

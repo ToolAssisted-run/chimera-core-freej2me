@@ -207,6 +207,74 @@ box small small --frames 60 --report 30
 check "j2me:screen-size" "Screen Size 176x220 gives a 176x220 picture: $(stream "$work/small.out" | awk '{print $6}' | sort -u | tr '\n' ' ')" \
 	[ "$(stream "$work/small.out" | awk '{print $6}' | sort -u)" = 176x220 ]
 
+# every Screen Size the package offers (chimera#685: the 42 FreeJ2ME-Plus
+# offers) reaches FreeJ2ME: the picture is that size. The list is read from
+# the package's own declaration, so a size added there is tested here.
+sizes_bad=""; sizes_n=0
+for sz in $(python3 -c 'import json, sys; print(" ".join(next(s for s in json.load(open(sys.argv[1]))["settings"] if s["name"] == "screenSize")["options"]))' "$here/waterbox.config"); do
+	folder "sz$sz" "{\"screenSize\":\"$sz\"}" "$midlet"
+	box "sz$sz" "sz$sz" --frames 2 --report 2
+	got="$(stream "$work/sz$sz.out" | awk '{print $6}' | sort -u | tr '\n' ' ')"
+	[ "$got" = "$sz " ] || sizes_bad="$sizes_bad $sz:${got:-nothing}"
+	sizes_n=$((sizes_n + 1))
+done
+check "j2me:screen-sizes" "each of the $sizes_n Screen Sizes the package offers gives a picture of that size${sizes_bad:+ (wrong:$sizes_bad)}" \
+	cond '[ "$sizes_n" = 42 ] && [ -z "$sizes_bad" ]'
+
+# Screen Rotation (chimera#684): the picture is the phone's screen turned
+# clockwise by 90, 180 or 270 degrees, and nothing else changes: the game's
+# sound and its lag frames are the unturned run's, report for report. (The
+# memory digest is not compared: the Java heap holds a few addresses of the
+# core's own memory, which move with the length of the project's settings
+# file, so "rotation":"90" and "rotation":"0" give other digests even for
+# the same game.) A touch is a fraction of the picture as seen; the turned runs touch
+# the place where the unturned run's touch point (60, 80) is seen, so the
+# game is touched at the same point (the MIDlet draws its mark there) and
+# every picture is the unturned one, turned, pixel for pixel.
+box rot0 t --frames 300 --report 30 --press "$touch":150:20 --axis 0:16384:150:20 --axis 1:16384:150:20 --vid-out "$work/rot0-%ld.raw"
+rot_bad=""
+for r in 90 180 270; do
+	folder "rot$r" "{\"rotation\":\"$r\"}" "$midlet"
+	# where (60, 80) of the 240x320 screen is seen, as fractions of the turned picture
+	txy="$(python3 -c 'import sys
+r = int(sys.argv[1]); w, h, x, y = 240, 320, 60, 80
+sx, sy, sw, sh = {90: (h - 1 - y, x, h, w), 180: (w - 1 - x, h - 1 - y, w, h), 270: (y, w - 1 - x, h, w)}[r]
+print(-(-sx * 65536 // sw), -(-sy * 65536 // sh))' "$r")"
+	box "rot$r" "rot$r" --frames 300 --report 30 --press "$touch":150:20 --axis 0:"${txy% *}":150:20 --axis 1:"${txy#* }":150:20 --vid-out "$work/rot$r-%ld.raw"
+	python3 - "$work" "$r" <<'PY' || rot_bad="$rot_bad $r"
+import sys
+work, r = sys.argv[1], int(sys.argv[2])
+def lines(name):
+    return [l.split() for l in open("%s/%s.out" % (work, name)) if l.startswith("frame")]
+a, b = lines("rot0"), lines("rot%d" % r)
+if len(a) != 10 or len(a) != len(b):
+    sys.exit(1)
+for la, lb in zip(a, b):
+    # frame N ram R vid WxH V aud n A lag L: the frame, the sound and the lag
+    if [la[i] for i in (1, 8, 9, 11)] != [lb[i] for i in (1, 8, 9, 11)]:
+        sys.exit(1)
+    w, h = map(int, la[5].split("x"))
+    if lb[5] != ("%dx%d" % ((w, h) if r == 180 else (h, w))):
+        sys.exit(1)
+    def raw(name):
+        d = open("%s/%s-%s.raw" % (work, name, la[1]), "rb").read()
+        nl = d.index(b"\n")
+        return list(map(int, d[:nl].split())), d[nl + 1:]
+    (aw, ah), pa = raw("rot0")
+    (bw, bh), pb = raw("rot%d" % r)
+    turned = bytearray(len(pa))
+    for oy in range(bh):
+        for ox in range(bw):
+            x, y = {90: (oy, ah - 1 - ox), 180: (aw - 1 - ox, ah - 1 - oy), 270: (aw - 1 - oy, ox)}[r]
+            o, i = (oy * bw + ox) * 4, (y * aw + x) * 4
+            turned[o:o + 4] = pa[i:i + 4]
+    if bytes(turned) != pb or pb == pa:
+        sys.exit(1)
+PY
+done
+check "j2me:rotation" "Screen Rotation 90, 180 and 270 turn the picture clockwise and nothing else: at each of 10 reports the picture is the unturned run's turned, pixel for pixel, its size turned, and the sound and lag are the same; a touch where the unturned run's touch is seen touches the same point${rot_bad:+ (wrong at:$rot_bad)}" \
+	cond '[ -z "$rot_bad" ] && [ -s "$work/rot0.out" ]'
+
 # the MIDlet's Japanese line, at frame 90: the pixels IPAex Gothic draws
 # (the font is checked by SHA-256 at build time, so these do not move)
 box jp t --frames 90 --report 90 --vid-out "$work/jp90.raw"
@@ -520,6 +588,32 @@ r = open(sys.argv[2], "rb").read()
 nl = r.index(b"\n")
 sys.exit(0 if (w, h) == (360, 640) and r[:nl].split() == [b"360", b"640"] and b"".join(rows) == r[nl + 1:] else 1)
 PY
+	# The largest screen turned (chimera#684, chimera#685): at Screen Size
+	# 854x480 and Screen Rotation 90, Chimera's picture is the whole 480x854
+	# picture, the sandbox runner's own at frame 121. With the room of
+	# 800x800 the package declared before, its rows were cut.
+	folder bigrot '{"screenSize":"854x480","rotation":"90"}' "$midlet"
+	python3 "$root/tests/make-project.py" "$package" "$work/proj/bigrot.chimeraProject" 130 screenSize=854x480 rotation=90 \
+		"press=Right:59:30" panel="$work/panel.out" -- game="$work/proj/$(basename "$midlet")" > /dev/null
+	"$runner" --project "$work/proj/bigrot.chimeraProject" "$package" --files "$work/proj" --frames 130 \
+		--screenshot 120="$work/bigrot.tga" > "$work/bigrot-engine.log" 2>&1
+	box bigrotb bigrot --frames 121 --report 121 --press "$right":60:30 --vid-out "$work/bigrot.raw"
+	check "engine:rotation" "at Screen Size 854x480 turned 90 degrees, Chimera's picture is the whole 480x854 picture, the sandbox runner's own at frame 121" \
+		python3 - "$work/bigrot.tga" "$work/bigrot.raw" <<'PY'
+import struct, sys
+try:
+    d = open(sys.argv[1], "rb").read()
+except OSError:
+    sys.exit(1)
+w, h = struct.unpack("<HH", d[12:16])
+px = d[18 + d[0]:]
+rows = [px[y * w * 4:(y + 1) * w * 4] for y in range(h)]
+if not d[17] & 0x20:
+    rows = rows[::-1]
+r = open(sys.argv[2], "rb").read()
+nl = r.index(b"\n")
+sys.exit(0 if (w, h) == (480, 854) and r[:nl].split() == [b"480", b"854"] and b"".join(rows) == r[nl + 1:] else 1)
+PY
 	# the soundfont as the project's firmware: Chimera mounts it under its id
 	# and the machine is the sandbox runner's with the same file (without the
 	# file the core refuses to start, and there is no picture)
@@ -555,6 +649,7 @@ else
 	report "engine:boot" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:resume" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:screen-size" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
+	report "engine:rotation" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:soundfont" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 fi
 
