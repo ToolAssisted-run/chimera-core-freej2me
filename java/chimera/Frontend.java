@@ -21,6 +21,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 import javax.microedition.media.Manager;
+import javax.microedition.rms.RecordStore;
 
 import org.recompile.mobile.Mobile;
 import org.recompile.mobile.MobilePlatform;
@@ -161,11 +162,14 @@ public final class Frontend
 	   stores (rms/<the game's suite name>/: a store is a description,
 	   <name>.rms, and a file for each record) before the game runs: the .zip
 	   Export Save Data writes. Save data that is not this game's is refused,
-	   not ignored. */
+	   not ignored. Since FreeJ2ME-Plus 1.53 the folder is the suite's name
+	   with \ / : * ? " < > | made _ (RecordStore.cleanDirName); save data an
+	   earlier core exported has the name as it was, and is taken too. */
 	private static boolean seedSaveData(String file)
 	{
 		final String suite = Mobile.getPlatform().loader.suitename;
-		final String dir = "rms/" + suite + "/";
+		final String dir = "rms/" + RecordStore.cleanDirName(suite) + "/";
+		final String asItWas = "rms/" + suite + "/";
 		if (!file.toLowerCase().endsWith(".zip"))
 		{
 			error = "error.save_not_zip" + TEXT_ARG + file;
@@ -186,12 +190,14 @@ public final class Frontend
 						error = "error.save_not_freej2me" + TEXT_ARG + name;
 						return false;
 					}
-					if (!name.startsWith(dir) || name.length() == dir.length() || name.indexOf('/', dir.length()) >= 0)
+					final String store = name.startsWith(dir) ? name.substring(dir.length())
+						: name.startsWith(asItWas) ? name.substring(asItWas.length()) : "";
+					if (store.length() == 0 || store.indexOf('/') >= 0)
 					{
 						error = "error.save_other_game" + TEXT_ARG + name + TEXT_ARG + dir;
 						return false;
 					}
-					copy(z, new File(name));
+					copy(z, new File(dir + store));
 					files++;
 				}
 			}

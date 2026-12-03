@@ -1,8 +1,8 @@
 diff --git a/src/javax/microedition/media/Manager.java b/src/javax/microedition/media/Manager.java
-index 23447249..43508579 100644
+index d65dace0..9d9d825b 100644
 --- a/src/javax/microedition/media/Manager.java
 +++ b/src/javax/microedition/media/Manager.java
-@@ -346,7 +346,13 @@ public class Manager
+@@ -357,7 +357,13 @@ public class Manager
  			try
  			{
  				// Load the first .sf2 font available, if there's none that's valid, don't set any and use JVM's default

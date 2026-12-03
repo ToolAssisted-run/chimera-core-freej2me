@@ -3,7 +3,7 @@
 A core for [Chimera](https://github.com/ToolAssisted-run/chimera), the
 frontend for tool-assisted speedruns, for **J2ME games**: the Java games of
 2000s mobile phones. It runs
-[FreeJ2ME-Plus](https://github.com/TASEmulators/freej2me-plus) on a Java VM
+[FreeJ2ME-Plus](https://github.com/TASEmulators/freej2me-plus) 1.53 on a Java VM
 (OpenJDK 21) built into the core, and produces one file,
 `freej2me.chimeraCore`, that goes in Chimera's `cores` folder.
 

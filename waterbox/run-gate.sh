@@ -62,6 +62,11 @@ same_until() { # <a> <b> <n>
 	[ "$(stream "$1" | awk -v n="$3" '$2 <= n' | md5sum)" = "$(stream "$2" | awk -v n="$3" '$2 <= n' | md5sum)" ] &&
 	[ "$(stream "$1" | awk -v n="$3" '$2 > n' | md5sum)" != "$(stream "$2" | awk -v n="$3" '$2 > n' | md5sum)" ]
 }
+# what a run showed and played: the report lines without the memory digest
+# (the Java heap holds a few addresses of the core's own memory, which move
+# with the length of the project's settings file)
+seen() { stream "$1" | awk '{print $2, $6, $7, $9, $10, $12}'; }
+same_seen() { [ -s "$1" ] && [ -s "$2" ] && [ "$(seen "$1")" = "$(seen "$2")" ]; }
 pictures() { stream "$1" | awk '{print $7}' | sort -u | wc -l; }
 sounds() { stream "$1" | awk '{print $10}' | sort -u | wc -l; }
 lines() { stream "$1" | wc -l; }
@@ -408,6 +413,27 @@ cp "$work/other.zip" "$work/og/"
 printf '{"game":["%s"],"savedata":["other.zip"]}' "$(basename "$midlet")" > "$work/og/slots"
 box og og --frames 1
 check "save:refused" "save data of another game is refused, and says so" grep -q "Init failed.*error.save_other_game" "$work/og.out" "$work/og.err"
+# FreeJ2ME-Plus 1.53 keeps a game's record stores under its suite name with
+# \ / : * ? " < > | made _ (RecordStore.cleanDirName). The same MIDlet named
+# "Test/Two?" saves under rms/Test_Two_; a project starts from that save
+# data, and from save data an earlier core exported under the name as it was
+named="$root/build/tests/midlet/test-midlet-named.jar"
+folder nm '{}' "$named"
+mkdir -p "$work/nmsaved" "$work/nmagain" "$work/nmagain2" "$work/nmold/rms/Test/Two?"
+box nmsd nm --frames 120 --report 120 --savedata-out "$work/nmsaved"
+zipup "$work/nm.zip" "$work/nmsaved"
+cp "$work/nmsaved/rms/Test_Two_/"* "$work/nmold/rms/Test/Two?/" 2> /dev/null
+zipup "$work/nmold.zip" "$work/nmold"
+for z in nm nmold; do
+	folder "ld$z" '{}' "$named"
+	cp "$work/$z.zip" "$work/ld$z/"
+	printf '{"game":["%s"],"savedata":["%s.zip"]}' "$(basename "$named")" "$z" > "$work/ld$z/slots"
+done
+box ldnm ldnm --frames 20 --report 20 --savedata-out "$work/nmagain"
+box ldnmold ldnmold --frames 20 --report 20 --savedata-out "$work/nmagain2"
+box nmno nm --frames 20 --report 20
+check "save:clean-name" "a MIDlet named 'Test/Two?' keeps its record store under rms/Test_Two_ ($(cd "$work/nmsaved" && find . -type f | sort | tr '\n' ' ')), and a project starts from that save data and from save data under the name as it was (rms/Test/Two?/): the store is there from frame 1 and the picture shows the saved score" \
+	cond '[ "$(cd "$work/nmsaved" && find rms/Test_Two_ -type f | wc -l)" -ge 2 ] && diff -r "$work/nmsaved" "$work/nmagain" > /dev/null && diff -r "$work/nmsaved" "$work/nmagain2" > /dev/null && ! same_seen "$work/ldnm.out" "$work/nmno.out" && same_seen "$work/ldnm.out" "$work/ldnmold.out"'
 
 # RAM Search's way: the square's x is 100 before Right is held and the same
 # number after it is let go; exactly one place in the heap is

@@ -615,6 +615,75 @@ Tested:
 Not tested: a commercial game turned or at a new size (the games the test
 script runs ran at the defaults only), and Chimera's window by hand.
 
+## 2026-12-03 - FreeJ2ME-Plus 1.53 (user-decided, 2026-12-03, chimera#721)
+
+A user asked for FreeJ2ME-Plus's newest release, 1.53, and for more of its
+settings, which the next section adds. The owner decided "Update + all
+settings".
+
+- **The version.** The core built FreeJ2ME-Plus at baca76a4, a commit of
+  its development branch 391 commits after release 1.52. It now builds
+  52b25f75, the commit tagged 1.53 (2026-11-15), 39 commits later. Among
+  them, those that change what a game sees: the frame limiter (a game that
+  calls Thread.yield is now held back at most once a picture, where every
+  yield waited before), drawing (fillPolygon, the REPLACE blending, DoJa's
+  background colour), M3G (blended objects drawn back to front, MODULATE
+  blending, the camera's depth range), LCDUI forms and command lists, MIDI
+  volume and notes, record stores, and the "Move App to BG/FG" hotkey of
+  FreeJ2ME-Plus's own window, which the next section offers.
+- **The patches.** All three still apply. Two were written again because
+  the lines around them moved (0001, the soundfont read whole; 0003, the
+  Chinese text encodings); their changes are the same. 0002 (tickers and
+  gauges above 60 pictures a second) is unchanged: upstream still moves
+  them by 60 divided by the limit.
+- **Save data.** 1.53 keeps a game's record stores under its suite name
+  with the characters a folder name cannot have (\ / : * ? " < > |) turned
+  into _ (upstream 7645a7aa). The front end put a project's save data under
+  the name as it was, where such a game would not find it. It now puts it
+  under the folder 1.53 uses, and takes save data an earlier core exported
+  under the old name as well. New test `save:clean-name`: the test MIDlet,
+  built a second time and named "Test/Two?", saves under rms/Test_Two_, and
+  a project starts from that save data and from the same files under
+  rms/Test/Two?/. Broken on purpose (the front end putting save data under
+  the name as it was), it failed.
+- **What it does to movies made before.** The same inputs through the core
+  before (origin/main 333a479, FreeJ2ME-Plus baca76a4) and the updated one,
+  compared at every report (the picture, the sound and the lag count; the
+  test MIDlet of before for both). No run came out the same:
+  - the test MIDlet, five runs (idle; keys, a touch and sound; Send; frame
+    limits 15 and off): the sound differs from the first report, frame 10,
+    in every report, and the lag count from frame 50: the game's pictures
+    come on other frames (at frame 300, 149 lag frames before and 143 now
+    in the run with keys);
+  - Doom RPG, 1800 frames: the same pictures and lag up to frame 1350; from
+    1380 two frames less lag and three pictures different, then the same
+    screens again; the sound differs in 20 of 60 reports;
+  - Baldur's Gate: its loading form is drawn differently from frame 30 to
+    480, then the same pictures;
+  - Angry Birds, Cars 2 and The Game of Life: the same pictures (but one of
+    Angry Birds'), the lag count different from frames 180, 660 and 240;
+  - EDGE EX at 360x640: the lag count different from frame 30, 8 of 60
+    pictures different.
+
+  1.53 changed how MIDI notes and volume are played (upstream ef4f78ba,
+  d74d67f8), how LCDUI forms are drawn (5f79b1f7) and the frame limiter;
+  which of the 39 commits moves which run was not traced. 1.53 is another
+  machine, as the earlier change of the core's sound was (2026-10-17): a movie made with an earlier build can lose sync where
+  the game's timing matters. A project records the version of the core it
+  was made with, and Chimera keeps every version of a core side by side
+  (Chimera's docs/core-manager.md), so such a movie still plays with the
+  package it was made with.
+- **The owner's decision on it** (user-decided, 2026-12-03): told of these
+  measurements, the owner chose "Update now". The core moves to 1.53, and a
+  movie made with an earlier build is played with the core version it was
+  made with, which its project names and which Chimera keeps beside the new
+  one.
+- **Tested** on these files before the commit, with the package in a
+  Chimera checkout and the five commercial games: the test script passed
+  47 of its 48 tests and skipped none. The one that failed,
+  `source:patched`, compares the submodule with the pin the repository has
+  committed, which was still baca76a4 then.
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none

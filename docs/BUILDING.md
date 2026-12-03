@@ -103,11 +103,12 @@ for its output.
 CHIMERA_ROOT=<chimera checkout> bash waterbox/run-gate.sh
 ```
 
-30 tests, about three and a half minutes. Without `CHIMERA_ROOT` the two that
-need Chimera are skipped. Five run commercial games, which are never in the
-repository: put the files in `tests/games-local` (ignored by git), or name
-their folder in `GAMES_DIR`; each is named and checked by SHA-1 in the script,
-and the test says SKIP where it is absent. Chimera's contract tests run on
+48 tests, about 25 minutes on a machine busy with other work. Without
+`CHIMERA_ROOT` the six that need Chimera are skipped. Five run commercial
+games, which are never in the repository: put the files in
+`tests/games-local` (ignored by git), or name their folder in `GAMES_DIR`;
+each is named and checked by SHA-1 in the script, and the test says SKIP
+where it is absent. Chimera's contract tests run on
 the package too (Chimera's `AGENTS.md`).
 
 ## The window test
