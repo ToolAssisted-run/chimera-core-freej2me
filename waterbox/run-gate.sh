@@ -588,15 +588,55 @@ PY
 # state at the end differs from the straight run's, where in the state
 # (tests/state-diff.py: the memory, at which address and in what, or the
 # threads, the floating-point words, the open files); the states go after
+# where_states <straight> <every frame> <new process> <folder> <the runs'
+# options>: and for memory that differs, which of the guest's mappings it
+# is in (the straight run again with miniBox's trace of the guest's system
+# calls: the mmap that made it, its size, and the thread created next)
 where_states() {
+	ws_a="$1"; ws_folder="$4"; ws_addrs=""
 	for ws in "$2:saved and loaded around every frame" "$3:saved at frame 150 and loaded into a new host"; do
 		ws_run="${ws%%:*}"
-		if [ -n "$(why "$work/$1.out" "$work/$ws_run.out")" ] && [ -f "$work/$1.state" ] && [ -f "$work/$ws_run.state" ]; then
+		if [ -n "$(why "$work/$ws_a.out" "$work/$ws_run.out")" ] && [ -f "$work/$ws_a.state" ] && [ -f "$work/$ws_run.state" ]; then
 			echo "    ${ws#*:}, where its state at the end differs from the straight run's:"
-			python3 "$root/tests/state-diff.py" "$work/$1.state" "$work/$ws_run.state" "$core" "$here/waterbox.config" 2>&1 | sed 's/^/      /'
+			python3 "$root/tests/state-diff.py" "$work/$ws_a.state" "$work/$ws_run.state" "$core" "$here/waterbox.config" 2>&1 | sed 's/^/      /'
+			ws_addrs="$ws_addrs $(python3 "$root/tests/state-diff.py" --addresses "$work/$ws_a.state" "$work/$ws_run.state" "$core" "$here/waterbox.config" 2> /dev/null | head -3 | tr '\n' ' ')"
 		fi
 	done
 	rm -f "$work/$1.state" "$work/$2.state" "$work/$3.state"
+	shift 4
+	[ -n "${ws_addrs// /}" ] || return 0
+	MINIBOX_TRACE_SYSCALLS=1 "$runwbx" "$core" "$work/$ws_folder" "$@" > /dev/null 2> "$work/$ws_a.trace"
+	python3 - "$work/$ws_a.trace" $ws_addrs <<'PY' | sed 's/^/    /'
+import re, sys
+maps, line = [], 0
+for l in open(sys.argv[1], errors="replace"):
+    m = re.match(r"\[syscall\] (\d+) \((\w+), (\w+), (\w+)\) -> (\w+)", l)
+    if not m:
+        continue
+    line += 1
+    nr, a1, a2, a3, res = m.groups()
+    if nr == "9" and not res.startswith("ERR"):
+        maps.append([line, int(res, 16), int(a2, 16), int(a3, 16), int(a1, 16), None])
+    elif nr == "2000" and not res.startswith("ERR"):
+        # the waterbox clone: the thread it made has the tid it returns, and
+        # its stack is the reservation made last before it
+        last = [mp for mp in maps if mp[4] == 0]
+        if last and last[-1][5] is None:
+            last[-1][5] = int(res, 16)
+print("the guest's mappings, from a straight run traced (%d system calls, %d mmaps):" % (line, len(maps)))
+for a in dict.fromkeys(sys.argv[2:]):
+    x = int(a, 16)
+    hits = [mp for mp in maps if mp[1] <= x < mp[1] + mp[2]]
+    if not hits:
+        print("  %s: in no mapping the guest asked for" % a)
+        continue
+    own = [mp for mp in hits if mp[4] == 0] or hits
+    mp = own[-1]
+    same = [q for q in maps if q[2] == mp[2] and q[4] == 0]
+    print("  %s: +%#x into the mmap of %#x bytes at %#x (system call %d, protection %d), number %d of the %d reservations of that size%s" % (
+        a, x - mp[1], mp[2], mp[1], mp[0], mp[3], same.index(mp) + 1 if mp in same else 0, len(same),
+        ", the one before the thread with tid %d was made" % mp[5] if mp[5] is not None else ""))
+PY
 }
 st_play="--frames 300 --report 10 --press $right:60:30 --press $fire:70:1"
 # states_leg <test> <what> <settings> <font|-> [more presses]
@@ -615,7 +655,8 @@ states_leg() {
 	sl_lines="$(lines "$work/st-$sl_name.out")"
 	check "states:$sl_name" "$sl_what, the run is the straight run (every report and the state at the end, $(pictures "$work/st-$sl_name.out") pictures in $sl_lines reports) saved and loaded around every frame: ${sl_rr:-the same}; and saved at frame 150 and loaded into a new host: ${sl_ss:-the same}" \
 		cond '[ "$sl_lines" = 30 ] && [ -z "$sl_rr" ] && [ -z "$sl_ss" ]'
-	where_states "st-$sl_name" "st-$sl_name-rr" "st-$sl_name-ss"
+	# shellcheck disable=SC2086
+	where_states "st-$sl_name" "st-$sl_name-rr" "st-$sl_name-ss" "st-$sl_name" $st_play "$@"
 }
 states_leg backlight "With Backlight Color Orange" '{"backlightColor":"Orange"}' -
 states_leg font-size "With Font Size Offset +3" '{"fontSizeOffset":"3"}' -
@@ -641,7 +682,8 @@ box allss all $all --state-out "$work/allss.state" --session
 all_rr="$(why "$work/alla.out" "$work/allrr.out")"; all_ss="$(why "$work/alla.out" "$work/allss.out")"
 check "settings:states" "with every new setting changed, the 3D scene on and MIDP FG/BG held across frame 150, the run is the straight run (every report and the state at the end, $(pictures "$work/alla.out") pictures in 30 reports) saved and loaded around every frame: ${all_rr:-the same}; and saved at frame 150 and loaded into a new host: ${all_ss:-the same}" \
 	cond '[ "$(lines "$work/alla.out")" = 30 ] && [ "$(pictures "$work/alla.out")" -ge 10 ] && [ -z "$all_rr" ] && [ -z "$all_ss" ]'
-where_states alla allrr allss
+# shellcheck disable=SC2086
+where_states alla allrr allss all $all
 
 # ------------------------------------------------- save data and memory
 # the MIDlet saves its score in a record store every 30 of its frames, and

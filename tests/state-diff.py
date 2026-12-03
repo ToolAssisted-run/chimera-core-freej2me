@@ -155,7 +155,36 @@ def threads(rec):
     return out
 
 
+def stack_of(address, t):
+    """whose stack an address is on, from a thread set's records, and where
+    against that thread's stack pointer"""
+    if not t:
+        return ""
+    for key in t:
+        if not key.endswith("'s stack start"):
+            continue
+        who = key[:-len("'s stack start")]
+        start = struct.unpack("<Q", t[key])[0]
+        size = struct.unpack("<Q", t[who + "'s stack size"])[0]
+        if start <= address < start + size:
+            sp = struct.unpack("<Q", t[who + "'s stack pointer"])[0]
+            side = "below" if address < sp else "at or above"
+            return "; on %s's stack (%#x, %#x bytes), %#x bytes %s its stack pointer %#x" % (who, start, size, abs(sp - address), side, sp)
+    return ""
+
+
 def main():
+    if sys.argv[1] == "--addresses":
+        # only the first differing address of each page that differs, a line each
+        a_path, b_path, core, config = sys.argv[2:6]
+        base, npages, regions, sections, invisible = layout(core, config)
+        a = parse(a_path, npages, invisible, base)
+        b = parse(b_path, npages, invisible, base)
+        for i in sorted(set(a["pages"]) & set(b["pages"])):
+            p, q = a["pages"][i], b["pages"][i]
+            if p != q:
+                print("%#x" % (base + i * PAGE + next(k for k in range(PAGE) if p[k] != q[k])))
+        return
     a_path, b_path, core, config = sys.argv[1:5]
     base, npages, regions, sections, invisible = layout(core, config)
     try:
@@ -187,9 +216,14 @@ def main():
             changed.append((i, len(offs), offs[0]))
     if changed:
         lines.append("%d page(s) hold other bytes:" % len(changed))
+        ta = threads(a["threads"])
         for i, n, first in changed[:12]:
             address = base + i * PAGE
-            lines.append("  %#x, %s: %d byte(s) from +%#x" % (address + first, where(address + first, regions, sections), n, first))
+            lines.append("  %#x, %s: %d byte(s) from +%#x%s" % (address + first, where(address + first, regions, sections), n, first, stack_of(address + first, ta)))
+            if changed.index((i, n, first)) < 3:
+                lo, hi = max(0, first - 16 & ~15), min(PAGE, (first & ~15) + 32)
+                lines.append("    %#x: %s" % (address + lo, a["pages"][i][lo:hi].hex(" ")))
+                lines.append("    %s  %s" % (" " * len("%#x" % (address + lo)), b["pages"][i][lo:hi].hex(" ")))
         if len(changed) > 12:
             lines.append("  ... and %d more" % (len(changed) - 12))
     only = sorted(set(a["pages"]) ^ set(b["pages"]))

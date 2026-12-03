@@ -897,6 +897,32 @@ and loaded around every frame it said "the same". Two states of the same
 run read as the same, and a byte changed by hand in a copy was found at
 its address.
 
+## 2026-12-04 - which mapping (chimera#721)
+
+CI's aarch64 run of e651030 said the same for all six failing tests, both
+ways: one byte differs, at 0x36f0bad8e0e, in the mmap arena, and nothing
+else. A fixed place in memory the guest mapped for itself: what it is
+depends on which mapping it is in, and the aarch64 layout differs from
+x86-64's (core.wbx is another size, so the arena starts elsewhere).
+
+So a savestate test whose memory differs now also says:
+
+- for each such byte, the bytes around it in both states, and whether it
+  is on a guest thread's stack (from the thread records: whose, and how far
+  below or above its stack pointer);
+- which of the guest's own mappings it is in: the straight run again with
+  miniBox's trace of the guest's system calls, and the mmap that made it,
+  its size, and which thread was made next (a thread's stack is the
+  reservation made just before it).
+
+Tested on x86-64: the test script passed 69 of 69. Broken on purpose (a
+byte of a 1 MiB buffer the core allocates, written each frame from a count
+no state carries), the run moved to a new host said "1 byte(s) from
++0xe2e" with the two values (0x2c and 0x96: frames 300 and 150 counted),
+and "+0x5e2e into the mmap of 0x101000 bytes", the buffer; a byte flipped
+by hand in a state on a thread's stack was named as "on thread 13's
+stack, 0x1d30 bytes below its stack pointer".
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none
