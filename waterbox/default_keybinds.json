@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "The arrows are the host's arrow keys and Fire is Enter, the soft keys Q and W, the number keys the keypad's and the number row's, Star E and Pound R, Clear A, as in FreeJ2ME's own window, and Send (the call key) S. Touch is the host's left mouse button at the mouse's place."
+    "The arrows are the host's arrow keys and Fire is Enter, the soft keys Q and W, the number keys the keypad's and the number row's, Star E and Pound R, Clear A, as in FreeJ2ME's own window, Send (the call key) S, and MIDP FG/BG Z, as FreeJ2ME-Plus's own window has it. Touch is the host's left mouse button at the mouse's place."
   ],
   "AllTrollers": {
     "J2ME Controls": {
@@ -25,7 +25,8 @@
       "Pound": "R, KeypadDivide",
       "Clear": "A",
       "Touch": "WMouse L",
-      "Send": "S"
+      "Send": "S",
+      "MIDP FG/BG": "Z"
     }
   },
   "AllTrollersAutoFire": {

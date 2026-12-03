@@ -42,20 +42,28 @@ tests pass. Chimera's Core Manager lists it.
 A game: its `.jar`, with the `.jad` that came with it if there is one. A
 KDDI game is one `.kjx` file. Nothing else is needed: the Java VM, its
 fonts and the MIDI synthesizer's sounds are in the core. A project can also
-start from saved data: the zip Export Save Data writes.
+start from saved data: the zip Export Save Data writes, and, if you want
+them, use a MIDI soundfont (`.sf2`) or a text font (`.ttf`) of your own,
+given as firmware.
 
 ## Buttons and settings
 
 - **Keys**: Up, Down, Left, Right, Fire, Left Soft, Right Soft, Num 0 to Num
   9, Star, Pound, Clear and Send (the call key).
+- **MIDP FG/BG**: sends the game to the background and brings it back, a
+  press each, as FreeJ2ME-Plus's own "Move App to BG/FG" does (key Z). Some
+  games have glitches that only this reaches. The movie records it.
 - **Touch screen**: Touch, held where Touch X and Touch Y say.
 - **Settings**: Screen Size (the 42 FreeJ2ME-Plus offers), Screen Rotation
-  (0, 90, 180 or 270 degrees), Phone Keys (which maker's key codes the keys
-  send), Frame Limit (2 to 80 pictures a second, or off), Sound, MIDI
-  Synthesizers, Text Encoding, FreeJ2ME-Plus's nine compatibility settings,
-  M3G perspective correction and its quality, the DoJa API version, and a
-  MIDI soundfont of your own (an .sf2 file, given as firmware). All of them
-  are part of the machine: a movie needs the same values.
+  (0, 90, 180 or 270 degrees), Backlight Color, Font Size Offset (-4 to +4
+  points), Phone Keys (which maker's key codes the keys send), Frame Limit
+  (2 to 80 pictures a second, or off), Sound, MIDI Synthesizers, Text
+  Encoding, FreeJ2ME-Plus's nine compatibility settings, the M3G (3D)
+  renderer's perspective correction and its quality, anti-aliasing,
+  bilinear filtering, dithering and mipmapping, the DoJa API version, a MIDI
+  soundfont of your own (an .sf2 file) and a text font of your own (a .ttf
+  file), both given as firmware. All of them are part of the machine: a
+  movie needs the same values.
 - **Lag**: a frame in which the game drew no new picture is a lag frame.
 
 ## Building and testing

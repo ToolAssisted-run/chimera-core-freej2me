@@ -16,7 +16,9 @@
 # WHAT RUNS WITH NO FILES OF YOURS: everything but the game: tests. The test
 # MIDlet (tests/midlet) is this repository's own: a square moved by the
 # keys, a timer, text, a record store, a touch mark, a MIDI tune, a tone and
-# a beep. The game: tests run five commercial games where tests/games-local
+# a beep, bars that measure the text font, squares that say it was sent to
+# the background and back, and a 3D (M3G) scene from the moment 3 is
+# pressed. The game: tests run five commercial games where tests/games-local
 # (or GAMES_DIR) has them, named and checked by SHA-1, and SKIP elsewhere.
 #
 # Written against the ways a test passes on a broken thing (Chimera's
@@ -126,7 +128,7 @@ check "package:no-debug-info" "core.wbx carries no debugging information, which 
 
 folder t '{}' "$midlet"
 "$runwbx" "$core" "$work/t" --frames 1 --list-panel > "$work/panel.out" 2> /dev/null
-check "package:controls" "the package declares the core's own $(grep -c '^panel' "$work/panel.out") buttons, in the core's order (Send last, after Touch), and its 2 axes" \
+check "package:controls" "the package declares the core's own $(grep -c '^panel' "$work/panel.out") buttons, in the core's order (Send and MIDP FG/BG last, after Touch), and its 2 axes" \
 	python3 - "$here/waterbox.config" "$work/panel.out" <<'PY'
 import json, sys
 cfg = json.load(open(sys.argv[1]))
@@ -134,8 +136,36 @@ lines = open(sys.argv[2]).read().splitlines()
 buttons = [l[l.index("'") + 1:l.rindex("'")] for l in lines if l.startswith("panel ")]
 axes = [l for l in lines if l.startswith("axis ")]
 i = cfg["input"]
-sys.exit(0 if i["buttons"] == buttons and len(buttons) == 22 and [a["name"] for a in i["axes"]] == ["Touch X", "Touch Y"] and len(axes) == 2 else 1)
+sys.exit(0 if i["buttons"] == buttons and len(buttons) == 23 and buttons[-2:] == ["Send", "MIDP FG/BG"] and [a["name"] for a in i["axes"]] == ["Touch X", "Touch Y"] and len(axes) == 2 else 1)
 PY
+
+# the files the core reads from the project's firmware are declared under
+# the names it opens them by, each asked for only when its setting is on
+# (Chimera mounts a firmware file under its id)
+check "package:firmware" "the package declares the firmware the core reads under the names it opens: soundfont.sf2 with Use custom MIDI soundfont on, textfont.ttf with Use custom text font on" \
+	python3 - "$here/waterbox.config" <<'PY'
+import json, sys
+fw = {f["id"]: f for f in json.load(open(sys.argv[1])).get("firmware", [])}
+want = {"soundfont.sf2": "customSoundfont", "textfont.ttf": "customTextFont"}
+sys.exit(0 if sorted(fw) == sorted(want) and all(fw[i].get("name") == i and fw[i].get("requiredWhen") == {"setting": s, "is": True} for i, s in want.items()) else 1)
+PY
+
+# the Screen Sizes are FreeJ2ME-Plus's own (chimera#685, chimera#721): the
+# list of the version this core builds (supportedResolutions in its
+# FJGUI.java), in its order
+upsizes="$(python3 - "$here/waterbox.config" "$root/extern/freej2me-plus/src/org/recompile/freej2me/FJGUI.java" <<'PY'
+import json, re, sys
+ours = next(s for s in json.load(open(sys.argv[1]))["settings"] if s["name"] == "screenSize")["options"]
+try:
+    m = re.search(r"supportedResolutions\s*=\s*\{([^}]*)\}", open(sys.argv[2], encoding="utf-8", errors="replace").read())
+except OSError:
+    m = None
+theirs = [x.strip().strip('"') for x in m.group(1).split(",")] if m else []
+print(len(ours), len(theirs), "same" if ours == theirs else "different")
+PY
+)"
+check "package:screen-sizes" "the package's Screen Sizes are FreeJ2ME-Plus's own, in its order: $(echo "$upsizes" | awk '{print $1}') declared, $(echo "$upsizes" | awk '{print $2}') in the FreeJ2ME-Plus this core builds, $(echo "$upsizes" | awk '{print $3}')" \
+	[ "$upsizes" = "42 42 same" ]
 
 if [ -n "$chimera_root" ] && [ -f "$chimera_root/source/ui/qt/key_codes.inc" ]; then
 	check "package:key-names" "every host key the package's default bindings name is a key Chimera knows: $(python3 "$root/tests/check-key-names.py" "$chimera_root" "$here/default_keybinds.json" 2>&1)" \
@@ -329,11 +359,14 @@ check "j2me:lag" "a frame with no new picture is lag: in 300 frames, $(lag "$wor
 # the files are the work folder's): the project's values, under FreeJ2ME's
 # names
 if [ -x "$native" ]; then
-	folder nset '{"fpsLimit":"7","compatRepaintOnSetCurrent":true,"compatOverridePlatformChecks":false,"m3gPerspectiveCorrection":"on","m3gPerspectiveQuality":"low","dojaVersion":"35"}' "$midlet"
+	folder nset '{"fpsLimit":"7","compatRepaintOnSetCurrent":true,"compatOverridePlatformChecks":false,"m3gPerspectiveCorrection":"on","m3gPerspectiveQuality":"low","dojaVersion":"35","backlightColor":"Violet","fontSizeOffset":"-2","m3gAntiAliasing":"on","m3gBilinearFiltering":"off","m3gDithering":"on","m3gMipmapping":"linear","customTextFont":true}' "$midlet"
+	cp "$root/build/rt/lib/fonts/DejaVuSerif-Bold.ttf" "$work/nset/textfont.ttf" 2> /dev/null
 	nat nset nset --frames 5
 	conf="$(find "$work/nset" -name game.conf | head -1)"
-	check "settings:freej2me" "the project's settings are FreeJ2ME's own: its settings file says $(grep -E '^(fps|compatrepaintonsetcurrent|compatoverrideplatchecks|m3gperspcorrmode|m3gperspcorrsubfactor|dojaversion):' "$conf" 2>/dev/null | sort | tr '\n' ' ')" \
-		cond '[ -n "$conf" ] && [ "$(grep -E "^(fps|compatrepaintonsetcurrent|compatoverrideplatchecks|m3gperspcorrmode|m3gperspcorrsubfactor|dojaversion):" "$conf" | sort | tr "\n" " ")" = "compatoverrideplatchecks:off compatrepaintonsetcurrent:on dojaversion:35 fps:7 m3gperspcorrmode:on m3gperspcorrsubfactor:low " ]'
+	fjkeys='^(fps|compatrepaintonsetcurrent|compatoverrideplatchecks|m3gperspcorrmode|m3gperspcorrsubfactor|dojaversion|backlightcolor|fontoffset|m3gantialiasmode|m3gbilinearmode|m3gditheringmode|m3gmipmapmode):'
+	fjsays() { { grep -E "$fjkeys" "$conf"; grep -E '^textfont:' "$work/nset/freej2me_system/freej2me.conf"; } 2> /dev/null | sort | tr '\n' ' '; }
+	check "settings:freej2me" "the project's settings are FreeJ2ME's own: its settings files say $(fjsays)" \
+		cond '[ -n "$conf" ] && [ "$(fjsays)" = "backlightcolor:Violet compatoverrideplatchecks:off compatrepaintonsetcurrent:on dojaversion:35 fontoffset:-2 fps:7 m3gantialiasmode:on m3gbilinearmode:off m3gditheringmode:on m3gmipmapmode:linear m3gperspcorrmode:on m3gperspcorrsubfactor:low textfont:Custom " ]'
 else
 	report "settings:freej2me" SKIP "build/bin/run-native is not built (waterbox/build-native.sh)"
 fi
@@ -377,6 +410,156 @@ PY
 else
 	report "j2me:soundfont" SKIP "build/soundbank/soundbank-emg.sf2 is not built (waterbox/build-java.sh)"
 fi
+
+# ------------------------------------------------- MIDP FG/BG, the backlight, the text font and M3G (chimera#721)
+# MIDP FG/BG is FreeJ2ME-Plus's "Move App to BG/FG": a press sends the game
+# to the background (hideNotify, pauseApp; FreeJ2ME lays a pale veil over
+# the screen) and the next brings it back (showNotify, startApp). The
+# MIDlet stops drawing while it is in the background, as a game does, and
+# then paints four squares at x 192: orange for hideNotify, blue for
+# showNotify after it, white for pauseApp and grey for startApp again.
+# fgsq <picture>: those squares' colours
+fgbg="$(index t 'MIDP FG/BG')"
+fgsq() { python3 - "$1" <<'PY'
+import sys
+d = open(sys.argv[1], "rb").read(); nl = d.index(b"\n"); w = int(d[:nl].split()[0]); px = d[nl + 1:]
+names = {(0, 128, 255): "orange", (255, 128, 0): "blue", (255, 255, 255): "white", (128, 128, 128): "grey"}
+out = []
+for y in (130, 150, 170, 190):
+    o = (y + 8) * w * 4 + 200 * 4
+    out.append(names.get((px[o], px[o + 1], px[o + 2]), "none"))
+print("/".join(out))
+PY
+}
+# veiled <picture>: the background at (60, 160) is the MIDlet's 0x102040 under FreeJ2ME's pale veil
+veiled() { python3 - "$1" <<'PY'
+import sys
+d = open(sys.argv[1], "rb").read(); nl = d.index(b"\n"); w = int(d[:nl].split()[0]); px = d[nl + 1:]
+o = (160 * w + 60) * 4
+b, g, r = px[o], px[o + 1], px[o + 2]
+print("yes" if r > 0x10 + 64 and g > 0x20 + 64 and b > 0x40 + 64 else "no")
+PY
+}
+# lagat <run> <frame>: the lag frames counted by that report, -1 if there is none
+lagat() { la="$(stream "$1" | awk -v f="$2" '$2 == f {print $NF}')"; echo "${la:--1}"; }
+box fgbg t --frames 300 --report 30 --press "$fgbg":150:1 --press "$fgbg":210:1 --vid-out "$work/fgbg-%ld.raw"
+box fgidle t --frames 300 --report 30 --vid-out "$work/fgidle-%ld.raw"
+box fgheld t --frames 300 --report 30 --press "$fgbg":150:120
+fg_hidden=$(( $(lagat "$work/fgbg.out" 210) - $(lagat "$work/fgbg.out" 180) ))
+fg_idle=$(( $(lagat "$work/fgidle.out" 210) - $(lagat "$work/fgidle.out" 180) ))
+fg_held=$(( $(lagat "$work/fgheld.out" 300) - $(lagat "$work/fgheld.out" 180) ))
+check "j2me:fg-bg" "MIDP FG/BG pressed at frame 150 sends the MIDlet to the background (the screen veiled at frame 180: $(veiled "$work/fgbg-180.raw"); $fg_hidden lag frames of 30 from 180 to 210, $fg_idle without it) and pressed at 210 brings it back (squares at 300: $(fgsq "$work/fgbg-300.raw"); none pressed: $(fgsq "$work/fgidle-300.raw")); held for 120 frames it acts once ($fg_held lag frames of 120 from 180 to 300)" \
+	cond '[ "$(veiled "$work/fgbg-180.raw")" = yes ] && [ "$(veiled "$work/fgidle-180.raw")" = no ] && [ "$fg_hidden" = 30 ] && [ "$fg_idle" -lt 30 ] && [ "$(fgsq "$work/fgbg-300.raw")" = orange/blue/white/grey ] && [ "$(fgsq "$work/fgidle-300.raw")" = none/none/none/none ] && [ "$fg_held" = 120 ]'
+
+# Backlight Color: FreeJ2ME-Plus ands every pixel of the picture with the
+# light's colour (Mobile.lcdMaskColors), so no pixel has a bit the colour
+# lacks; the untinted picture has such bits for every colour (its white text)
+# tinted <picture> <rrggbb>: the pixels with a bit the colour lacks, and how many colours there are
+tinted() { python3 - "$1" "$2" <<'PY'
+import sys
+d = open(sys.argv[1], "rb").read(); nl = d.index(b"\n"); px = d[nl + 1:]
+m = int(sys.argv[2], 16)
+mb, mg, mr = 255 & ~(m & 255), 255 & ~((m >> 8) & 255), 255 & ~((m >> 16) & 255)
+bad = sum(1 for i in range(0, len(px), 4) if px[i] & mb or px[i + 1] & mg or px[i + 2] & mr)
+print(bad, len(set(px[i:i + 3] for i in range(0, len(px), 4))))
+PY
+}
+box bldef t --frames 60 --report 60 --vid-out "$work/bldef.raw"
+bl_bad=""; bl_n=0
+for c in Green:77EF5A Cyan:5676F6 Orange:EE9930 Violet:C47AFF Red:FF6262; do
+	name="${c%%:*}"; mask="${c#*:}"
+	folder "bl$name" "{\"backlightColor\":\"$name\"}" "$midlet"
+	box "bl$name" "bl$name" --frames 60 --report 60 --vid-out "$work/bl$name.raw"
+	got="$(tinted "$work/bl$name.raw" "$mask")"; plain="$(tinted "$work/bldef.raw" "$mask")"
+	[ "${got%% *}" = 0 ] && [ "${got##* }" -ge 4 ] && [ "${plain%% *}" -gt 0 ] || bl_bad="$bl_bad $name:$got/$plain"
+	bl_n=$((bl_n + 1))
+done
+folder bldis '{"backlightColor":"Disabled"}' "$midlet"
+box bldis bldis --frames 60 --report 60
+check "j2me:backlight" "each of the $bl_n backlight colours tints the whole picture: no pixel has a bit the colour lacks, which the untinted picture has; White/Disabled is the picture as it was${bl_bad:+ (wrong:$bl_bad)}" \
+	cond '[ "$bl_n" = 5 ] && [ -z "$bl_bad" ] && same_seen "$work/bldef.out" "$work/bldis.out"'
+
+# Font Size Offset and the text font: the MIDlet draws bars as wide as the
+# default font is high (row 211) and as the word "Width" is wide (row 219)
+# bars <picture>: the two widths
+bars() { python3 - "$1" <<'PY'
+import sys
+d = open(sys.argv[1], "rb").read(); nl = d.index(b"\n"); w = int(d[:nl].split()[0]); px = d[nl + 1:]
+def run(y):
+    n = 0
+    while n < w - 2 and px[(y * w + 2 + n) * 4:(y * w + 2 + n) * 4 + 3] == b"\xff\xff\xff":
+        n += 1
+    return n
+print(run(211), run(219))
+PY
+}
+for o in m4:-4 z:0 p4:4; do
+	folder "fs${o%%:*}" "{\"fontSizeOffset\":\"${o#*:}\"}" "$midlet"
+	box "fs${o%%:*}" "fs${o%%:*}" --frames 60 --report 60 --vid-out "$work/fs${o%%:*}.raw"
+done
+read -r fh_m4 fw_m4 <<< "$(bars "$work/fsm4.raw")"; read -r fh_0 fw_0 <<< "$(bars "$work/bldef.raw")"
+read -r fh_z fw_z <<< "$(bars "$work/fsz.raw")"; read -r fh_p4 fw_p4 <<< "$(bars "$work/fsp4.raw")"
+check "j2me:font-size" "Font Size Offset reaches the game's font: its height $fh_m4, $fh_0 and $fh_p4 pixels and the word 'Width' $fw_m4, $fw_0 and $fw_p4 wide at -4, 0 and +4 (0 given: $fh_z and $fw_z)" \
+	cond '[ "$fh_m4" -gt 0 ] && [ "$fh_m4" -lt "$fh_0" ] && [ "$fh_0" -lt "$fh_p4" ] && [ "$fw_m4" -lt "$fw_0" ] && [ "$fw_0" -lt "$fw_p4" ] && [ "$fh_z $fw_z" = "$fh_0 $fw_0" ]'
+
+# Use custom text font, with a font of the runtime's as the project's: DejaVu
+# Serif Bold in place of the default DejaVu Sans
+tfont="$root/build/rt/lib/fonts/DejaVuSerif-Bold.ttf"
+folder tf '{"customTextFont":true}' "$midlet"
+cp "$tfont" "$work/tf/textfont.ttf" 2> /dev/null
+box tf tf --frames 120 --report 10 --state-hash --vid-out "$work/tf-%ld.raw"
+box tfrr tf --frames 120 --report 10 --state-hash --rerecord
+read -r th tw <<< "$(bars "$work/tf-60.raw" 2> /dev/null)"
+check "j2me:text-font" "with Use custom text font the game's text is the project's font: the word 'Width' is ${tw:-?} pixels wide in DejaVu Serif Bold (${fw_0} in the default font), and saved and loaded around every frame the run is the straight run" \
+	cond '[ -n "${tw:-}" ] && [ "$tw" -gt 0 ] && [ "$tw" != "$fw_0" ] && [ "$(lines "$work/tf.out")" = 12 ] && same "$work/tf.out" "$work/tfrr.out"'
+
+# M3G: the MIDlet draws its scene from frame 30 (3 pressed): the left floor
+# asks for nothing, the right one for anti-aliasing, dithering, bilinear
+# filtering and linear mipmaps. Forcing a thing on changes the left floor;
+# forcing it off changes the right one; the app's choice is the default.
+# halves <a> <b>: whether the left and right floors differ between two pictures
+num3="$(index t 'Num 3')"
+halves() { python3 - "$1" "$2" <<'PY'
+import sys
+def part(p, x0, x1):
+    d = open(p, "rb").read(); nl = d.index(b"\n"); w = int(d[:nl].split()[0]); px = d[nl + 1:]
+    return b"".join(px[(y * w + x0) * 4:(y * w + x1) * 4] for y in range(232, 320))
+a, b = sys.argv[1], sys.argv[2]
+print(("same" if part(a, 0, 120) == part(b, 0, 120) else "differs") + "/" + ("same" if part(a, 120, 240) == part(b, 120, 240) else "differs"))
+PY
+}
+# how many colours the floors have: they were drawn
+floor_colours() { python3 - "$1" <<'PY'
+import sys
+d = open(sys.argv[1], "rb").read(); nl = d.index(b"\n"); w = int(d[:nl].split()[0]); px = d[nl + 1:]
+print(len(set(px[(y * w + x) * 4:(y * w + x) * 4 + 3] for y in range(232, 320) for x in range(0, 240))))
+PY
+}
+box m3gdef t --frames 120 --report 120 --press "$num3":30:1 --vid-out "$work/m3gdef.raw"
+m3g_got=""
+m3g_want="m3gAntiAliasing=off:same/differs m3gAntiAliasing=on:differs/same m3gBilinearFiltering=off:same/differs m3gBilinearFiltering=on:differs/same m3gDithering=off:same/differs m3gDithering=on:differs/same m3gMipmapping=off:same/differs m3gMipmapping=nearest:differs/differs m3gMipmapping=linear:differs/same"
+for sv in $m3g_want; do
+	kv="${sv%%:*}"; n="m3g-${kv%%=*}-${kv#*=}"
+	folder "$n" "{\"${kv%%=*}\":\"${kv#*=}\"}" "$midlet"
+	box "$n" "$n" --frames 120 --report 120 --press "$num3":30:1 --vid-out "$work/$n.raw"
+	m3g_got="$m3g_got $kv:$(halves "$work/m3gdef.raw" "$work/$n.raw" 2> /dev/null)"
+done
+check "j2me:m3g" "the M3G settings reach FreeJ2ME's 3D renderer ($(floor_colours "$work/m3gdef.raw" 2> /dev/null) colours in the floors): left/right floor against the default at frame 120:$m3g_got" \
+	cond '[ "${m3g_got# }" = "$m3g_want" ] && [ "$(floor_colours "$work/m3gdef.raw")" -ge 16 ]'
+
+# all of them at once, with MIDP FG/BG held across frame 150 (where the
+# session run moves to a new host): the same machine through savestates
+folder all '{"backlightColor":"Orange","fontSizeOffset":"3","customTextFont":true,"m3gAntiAliasing":"on","m3gBilinearFiltering":"on","m3gDithering":"on","m3gMipmapping":"nearest"}' "$midlet"
+cp "$tfont" "$work/all/textfont.ttf" 2> /dev/null
+all="--frames 300 --report 10 --press $num3:30:1 --press $right:60:30 --press $fire:70:1 --press $fgbg:140:20 --press $fgbg:200:1"
+# shellcheck disable=SC2086
+box alla all $all --state-hash
+# shellcheck disable=SC2086
+box allrr all $all --state-hash --rerecord
+# shellcheck disable=SC2086
+box allss all $all --state-hash --session
+check "settings:states" "with every new setting changed and MIDP FG/BG held across frame 150, saved and loaded around every frame, and saved at 150 and loaded into a new host, the run is the straight run: every report and the state at the end ($(pictures "$work/alla.out") pictures in 30 reports)" \
+	cond '[ "$(lines "$work/alla.out")" = 30 ] && [ "$(pictures "$work/alla.out")" -ge 10 ] && same "$work/alla.out" "$work/allrr.out" && same "$work/alla.out" "$work/allss.out"'
 
 # ------------------------------------------------- save data and memory
 # the MIDlet saves its score in a record store every 30 of its frames, and
@@ -541,6 +724,16 @@ check "refused:bad-soundfont" "a soundfont that is not a SoundFont 2 file is ref
 folder fps1 '{"fpsLimit":"1"}' "$midlet"
 box fps1 fps1 --frames 1
 check "refused:frame-limit" "a frame limit outside 2 to 80 is refused, and says so" grep -q "Init failed.*error.frame_limit.1" "$work/fps1.out" "$work/fps1.err"
+folder notf '{"customTextFont":true}' "$midlet"
+box notf notf --frames 1
+check "refused:no-textfont" "Use custom text font with no font is refused, and says so" grep -q "Init failed.*error.textfont_missing" "$work/notf.out" "$work/notf.err"
+folder badtf '{"customTextFont":true}' "$midlet"
+head -c 4096 /dev/zero > "$work/badtf/textfont.ttf"
+box badtf badtf --frames 1
+check "refused:bad-textfont" "a text font that is not a TrueType font is refused, and says so (FreeJ2ME would go on with its own)" grep -q "Init failed.*error.textfont_unreadable" "$work/badtf.out" "$work/badtf.err"
+folder badset '{"backlightColor":"Blue"}' "$midlet"
+box badset badset --frames 1
+check "refused:setting-value" "a value a setting does not have (Backlight Color 'Blue') is refused, and says so" grep -q "Init failed.*error.setting_value.backlightColor.Blue" "$work/badset.out" "$work/badset.err"
 
 # ------------------------------------------------- the native runner
 if [ -x "$native" ]; then
@@ -671,12 +864,45 @@ PY
 	else
 		report "engine:soundfont" SKIP "no soundfont was made (build/soundbank/soundbank-emg.sf2 is not built)"
 	fi
+	# chimera#721: a project with every new setting changed, the text font
+	# as its firmware, the 3D scene on and MIDP FG/BG pressed twice plays in
+	# Chimera's headless runner to the sandbox runner's picture at frame 121
+	if [ -f "$work/all/textfont.ttf" ]; then
+		mkdir -p "$work/projall"
+		cp "$midlet" "$work/projall/"
+		python3 "$root/tests/make-project.py" "$package" "$work/projall/all.chimeraProject" 200 \
+			backlightColor=Orange 'fontSizeOffset="3"' customTextFont=true m3gAntiAliasing=on m3gBilinearFiltering=on m3gDithering=on m3gMipmapping=nearest \
+			"press=Num 3:29:1" "press=MIDP FG/BG:99:1" "press=MIDP FG/BG:109:1" firmware=textfont.ttf="$work/all/textfont.ttf" panel="$work/panel.out" \
+			-- game="$work/projall/$(basename "$midlet")" > /dev/null
+		"$runner" --project "$work/projall/all.chimeraProject" "$package" --files "$work/projall" \
+			--firmware textfont.ttf="$work/all/textfont.ttf" --frames 200 --screenshot 120="$work/engineall.tga" > "$work/engineall.log" 2>&1
+		box engall all --frames 121 --report 121 --press "$num3":30:1 --press "$fgbg":100:1 --press "$fgbg":110:1 --vid-out "$work/engall.raw"
+		check "engine:new-settings" "a project with every new setting changed, the text font as its firmware and MIDP FG/BG pressed twice plays in Chimera's headless runner to the sandbox runner's picture at frame 121" \
+			python3 - "$work/engineall.tga" "$work/engall.raw" <<'PY'
+import struct, sys
+try:
+    d = open(sys.argv[1], "rb").read()
+except OSError:
+    sys.exit(1)
+w, h = struct.unpack("<HH", d[12:16])
+px = d[18 + d[0]:]
+rows = [px[y * w * 4:(y + 1) * w * 4] for y in range(h)]
+if not d[17] & 0x20:
+    rows = rows[::-1]
+r = open(sys.argv[2], "rb").read()
+nl = r.index(b"\n")
+sys.exit(0 if r[:nl].split() == [str(w).encode(), str(h).encode()] and b"".join(rows) == r[nl + 1:] else 1)
+PY
+	else
+		report "engine:new-settings" SKIP "no text font was copied (build/rt/lib/fonts/DejaVuSerif-Bold.ttf is not built)"
+	fi
 else
 	report "engine:boot" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:resume" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:screen-size" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:rotation" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:soundfont" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
+	report "engine:new-settings" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 fi
 
 echo

@@ -684,6 +684,151 @@ settings".
   `source:patched`, compares the submodule with the pin the repository has
   committed, which was still baca76a4 then.
 
+## 2026-12-03 - MIDP FG/BG, the backlight, the text font and four M3G settings (user-decided, 2026-12-03, chimera#721)
+
+The same request: the settings of FreeJ2ME-Plus's own window that the core
+did not offer. The owner chose all of them. Each takes upstream's name, its
+values and its default, and the defaults are the machine of before.
+
+- **Screen Size** already offered every size 1.53 has (the 42 of
+  2026-11-29; 1.53 added 480x360, which the core offered already). New
+  test `package:screen-sizes`: the package's list is the one in the
+  FreeJ2ME-Plus the core builds (`supportedResolutions` in its FJGUI.java),
+  in its order, so a size upstream adds shows up as a failure. With the
+  FreeJ2ME-Plus of before (baca76a4, 41 sizes) it fails.
+- **MIDP FG/BG** (button "MIDP FG/BG", letter B, host key Z as in
+  FreeJ2ME-Plus's window): a press sends the game to the background and the
+  next brings it back. It is FreeJ2ME-Plus's own
+  `MobilePlatform.hideRestoreApp` (new in 1.53): the screen's Canvas gets
+  hideNotify and the MIDlet pauseApp, and FreeJ2ME lays a pale veil over
+  the screen; brought back, showNotify and startApp. Upstream does nothing
+  for a DoJa game, or when the screen is not a Canvas (a form or a list),
+  and neither does the core. It acts on the frame the button goes down,
+  once: held down, it does nothing more. (FreeJ2ME-Plus's own window acts
+  when the key is let go; in a movie, the frame the button is pressed is
+  the frame that acts.) It is the last button, after Send, so a movie made
+  before keeps its columns. As with Send (2026-11-22), nothing of ours is
+  added to the Java side: driver.c calls FreeJ2ME's method through JNI on
+  the frame the button goes down, and looks it up on the first press, so a
+  run that never presses it runs the same Java code as before it existed.
+  Whether it was down the frame before is in the core's memory, so a
+  savestate taken while it is held carries it.
+- **Backlight Color** (`backlightColor`, FreeJ2ME's `backlightcolor`):
+  White/Disabled (the default, as in FreeJ2ME-Plus's own window and in the
+  core until now), Green, Cyan, Orange, Violet, Red. FreeJ2ME-Plus 1.53
+  tints every picture with the colour, always (its check of whether the
+  game turned the light on is commented out upstream): each pixel keeps
+  only the parts of red, green and blue the colour has (a bitwise and).
+  That is Java code, a loop over the screen's pixels at every picture, so
+  it moves the machine's clock (patch 0002: the clock counts the Java code
+  that runs); a game can also read the colour (mmpp.media.BackLight). Part
+  of the machine.
+- **Font Size Offset** (`fontSizeOffset`, `fontoffset`): -4 to +4 points,
+  default 0. The game's fonts are that much larger or smaller, and a game
+  measures its text with them. Part of the machine.
+- **Use custom text font** (`customTextFont`, the system setting
+  `textfont`) with the firmware `textfont.ttf`, asked for only when it is
+  on, like the soundfont (2026-10-17): any TrueType font, the project
+  records which file. The core puts it where FreeJ2ME looks
+  (freej2me_system/customFont, the first .ttf there). FreeJ2ME goes on with
+  its own font when the file is not a font; the core has Java read it as
+  FreeJ2ME will (java.awt.Font.createFont, through JNI from driver.c) before
+  the game starts, and refuses the project if it cannot. The font is in the
+  machine's memory, in every savestate. Part of the machine.
+- **M3G Anti-Aliasing, Bilinear Filtering, Dithering** (`m3gantialiasmode`,
+  `m3gbilinearmode`, `m3gditheringmode`): Always Disabled, App-Controlled
+  (the default), Force-Enabled. **M3G Mipmapping** (`m3gmipmapmode`):
+  Always Disabled, App-Controlled, Force-Nearest, Force-Linear. They change
+  what FreeJ2ME's 3D renderer draws and how long it takes. Part of the
+  machine. Fog (`m3gdisablefog`) was not asked for and is not offered.
+- **Handed over only when not the default.** FreeJ2ME's own settings file
+  already holds the defaults, so core.c gives FreeJ2ME each of these only
+  when a project changes it: at the defaults the Java machine is told
+  nothing new.
+- **Which are part of the machine.** Chimera's setting declarations have no
+  flag for it (docs/graphics-settings.md in Chimera): every setting is
+  recorded in the project and restarts the core when changed. As the
+  porting guide asks, each description says it: all of these change what
+  the Java machine computes, so each says "It is part of the machine, so a
+  movie needs the same value."
+- **Texts** in all 26 languages; the three M3G settings reuse the option
+  labels of M3G Perspective Correction, which are the same words.
+
+Tested. The test MIDlet learned what the new tests look at: bars as wide
+as its default font is high and as the word "Width" is wide; squares for
+hideNotify, showNotify, pauseApp and startApp again, and no drawing while
+it is in the background, as a game would; and, from the frame 3 is
+pressed, a 3D (M3G) scene of two checkered floors, the left asking for
+nothing, the right for anti-aliasing, dithering (its render hints),
+bilinear filtering and linear mipmaps (its texture). New tests, each of
+which failed on the core before the change (the same script on the package
+of FreeJ2ME-Plus 1.53 alone, unless said otherwise):
+
+- `package:screen-sizes`: the package's 42 sizes are those of the
+  FreeJ2ME-Plus the core builds, in its order. Against baca76a4's list (41
+  sizes) it fails.
+- `j2me:fg-bg`: pressed at frame 150, the screen is veiled at 180 and all
+  30 frames from 180 to 210 are lag (15 without it); pressed again at 210,
+  the MIDlet is back and shows hideNotify, showNotify, pauseApp and startApp;
+  held for 120 frames it acts once (all 120 frames from 180 to 300 lag).
+  Broken on purpose (acting on every frame it is held), it failed.
+- `j2me:backlight`: at each of the five colours no pixel has a bit the
+  colour lacks, where the untinted picture has some; White/Disabled given
+  is the picture of before.
+- `j2me:font-size`: the font's height 14, 18 and 23 pixels and "Width" 30,
+  42 and 56 wide at -4, 0 and +4; 0 given is the default.
+- `j2me:text-font`: with DejaVu Serif Bold (a font of the runtime) as the
+  project's font, "Width" is 50 pixels wide (42 in the default font), and
+  the run is the same saved and loaded around every frame.
+- `j2me:m3g`: for each of the nine values that are not the default, which
+  floor differs from the default run's at frame 120: forcing a thing on
+  changes the left floor only, forcing it off the right one only,
+  Force-Nearest both, Force-Linear the left only (the floors have 123
+  colours).
+- `settings:states`: every new setting changed, the 3D scene on, MIDP FG/BG
+  held across frame 150: saved and loaded around every frame, and saved at
+  150 and loaded into a new host, the run is the straight run. Broken on
+  purpose (whether MIDP FG/BG was down kept in memory no state carries), it
+  failed.
+- `settings:freej2me` (extended): FreeJ2ME's own settings files hold the
+  project's backlight, font offset, four M3G values and custom font. With
+  the native runner of before, they held FreeJ2ME's defaults.
+- `package:firmware`: the firmware the core reads is declared under the
+  names it opens (soundfont.sf2, textfont.ttf), each asked for only with
+  its setting on. With the declaration of before, or with the font
+  declared under another id, it fails.
+- `refused:no-textfont`, `refused:bad-textfont`, `refused:setting-value`.
+- `engine:new-settings`: a project with every new setting changed, the font
+  as its firmware and MIDP FG/BG pressed twice plays in Chimera's headless
+  runner to the sandbox runner's picture. Broken on purpose (the package
+  naming the button otherwise than the core, so the project's movie had no
+  column to press it in), it failed. Declaring the font under another id did
+  not make it fail: the runner is handed the file under its id, so that is
+  what `package:firmware` is for.
+
+At their defaults the new settings cost nothing: the package of 1.53 alone
+and this one, given the same inputs (the test MIDlet of before, five runs,
+and the six games), give the same pictures, sound and lag at every report.
+
+A game: Doom RPG at its own 176x208 fills the picture (at 240x320 it sat
+in the middle); MIDP FG/BG pressed at frame 1560 veils its screen, which
+then stays still while its music plays on, and pressed at 1680 brings the
+game back, on the pictures of a run without the presses. The same with the
+two presses saved and loaded around every frame, and through Chimera's
+headless runner, as a project, the same pictures at 1590 (in the
+background) and 1710. EDGE EX was on its sound question, which it kept
+drawing while in the background.
+
+With the package in a Chimera checkout and the five commercial games, on
+these files before the commit: the test script passed 58 of the 59 tests
+it had then (`package:firmware` came after, and passes) and skipped none;
+`source:patched` failed for the reason given in the previous section.
+Chimera's contract tests passed (26), `check-core-texts.py` found all 126
+keys, and the window test passed 3, its key bindings the 23 controls'.
+Native and sandbox are not compared in this core, so a setting's effect
+natively was only checked to reach FreeJ2ME's settings files. Not tried: a
+commercial game that draws with M3G, a DoJa game, and Windows or macOS.
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none
@@ -692,6 +837,6 @@ settings".
   (DoJa's save data) is not in the export yet.
 - At start-up something in the JDK asks for a socket (IPv4, stream), which
   the sandbox refuses and says so once; not traced yet.
-- FreeJ2ME's speed settings and its other M3G settings (anti-aliasing,
-  filtering, dithering, mipmaps, fog) are not offered yet. (Its rotation is,
-  since 2026-11-29.)
+- FreeJ2ME's speed settings and its M3G fog setting are not offered.
+  (Its rotation is, since 2026-11-29, and its other M3G settings, its
+  backlight and its fonts since 2026-12-03.)

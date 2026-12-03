@@ -69,6 +69,17 @@ static int g_sendNow, g_sendTold;
 static jclass g_platform, g_mobile;
 static jmethodID g_keyPressed, g_keyReleased;
 static jfieldID g_skt, g_motoA1000;
+/* MIDP FG/BG (chimera#721): whether it is down, and whether it was down the
+ * frame before. A press sends the game to the background or brings it back,
+ * through FreeJ2ME's own MobilePlatform.hideRestoreApp, called from here as
+ * Send is and for the same reason: a game that never has it pressed runs
+ * not one Java instruction more than before it existed. */
+static int g_fgbgNow, g_fgbgWas;
+static jclass g_fgbgPlatform;
+static jmethodID g_hideRestore;
+/* the project's text font (chimera#721), read once by Java before the game
+ * starts, or NULL */
+static const char *g_fontCheck;
 static jfieldID g_lcd, g_w, g_h, g_audioField, g_errorField, g_newPictureField;
 
 void driver_add_option(const char *opt)
@@ -76,6 +87,8 @@ void driver_add_option(const char *opt)
 	if (g_noptions < (int)(sizeof g_options / sizeof g_options[0]))
 		g_options[g_noptions++] = strdup(opt);
 }
+
+void driver_check_font(const char *path) { g_fontCheck = path; }
 
 void driver_set_video_buffer(uint32_t *buf, int pixels)
 {
@@ -130,9 +143,39 @@ static int find_frontend(void)
 	return 1;
 }
 
+/* Java reads the text font as FreeJ2ME will (java.awt.Font.createFont, a
+ * TrueType font from a file); 0 if it cannot. FreeJ2ME would go on with its
+ * own font, and the project asked for this one. */
+static int font_readable(const char *path)
+{
+	JNIEnv *env = g_env;
+	jclass font = (*env)->FindClass(env, "java/awt/Font");
+	jclass file = (*env)->FindClass(env, "java/io/File");
+	jmethodID make = font ? (*env)->GetStaticMethodID(env, font, "createFont", "(ILjava/io/File;)Ljava/awt/Font;") : NULL;
+	jmethodID init = file ? (*env)->GetMethodID(env, file, "<init>", "(Ljava/lang/String;)V") : NULL;
+	if (!make || !init) {
+		(*env)->ExceptionClear(env);
+		return 0;
+	}
+	jstring name = (*env)->NewStringUTF(env, path);
+	jobject f = (*env)->NewObject(env, file, init, name);
+	/* 0 is Font.TRUETYPE_FONT */
+	jobject made = f ? (*env)->CallStaticObjectMethod(env, font, make, (jint)0, f) : NULL;
+	const int ok = made != NULL && !(*env)->ExceptionCheck(env);
+	(*env)->ExceptionClear(env);
+	(*env)->DeleteLocalRef(env, made);
+	(*env)->DeleteLocalRef(env, f);
+	(*env)->DeleteLocalRef(env, name);
+	return ok;
+}
+
 static int do_start(void)
 {
 	JNIEnv *env = g_env;
+	if (g_fontCheck && !font_readable(g_fontCheck)) {
+		snprintf(g_error, sizeof g_error, "error.textfont_unreadable");
+		return 0;
+	}
 	jclass str = (*env)->FindClass(env, "java/lang/String");
 	jobjectArray settings = (*env)->NewObjectArray(env, g_nsettings, str, NULL);
 	for (int i = 0; i < g_nsettings; i++) {
@@ -209,6 +252,26 @@ static int send_to_game(int down)
 	return !(*env)->ExceptionCheck(env);
 }
 
+/* MIDP FG/BG was pressed: FreeJ2ME sends the game to the background, or
+ * brings it back; 0 if FreeJ2ME's classes are not what this expects (then a
+ * Java exception is pending) */
+static int hide_restore(void)
+{
+	JNIEnv *env = g_env;
+	if (!g_hideRestore) {
+		jclass p = (*env)->FindClass(env, "org/recompile/mobile/MobilePlatform");
+		if (!p)
+			return 0;
+		jmethodID m = (*env)->GetStaticMethodID(env, p, "hideRestoreApp", "()V");
+		if (!m)
+			return 0;
+		g_fgbgPlatform = (jclass)(*env)->NewGlobalRef(env, p);
+		g_hideRestore = m;
+	}
+	(*env)->CallStaticVoidMethod(env, g_fgbgPlatform, g_hideRestore);
+	return !(*env)->ExceptionCheck(env);
+}
+
 static int do_frame(void)
 {
 	JNIEnv *env = g_env;
@@ -221,6 +284,14 @@ static int do_frame(void)
 			describe_exception("error.frame_did_not_finish", "error.frame_did_not_finish_because");
 			return 0;
 		}
+	}
+	/* MIDP FG/BG acts on the frame it goes down, once: held, it does
+	 * nothing more */
+	const int fgbgPressed = g_fgbgNow && !g_fgbgWas;
+	g_fgbgWas = g_fgbgNow;
+	if (fgbgPressed && !hide_restore()) {
+		describe_exception("error.frame_did_not_finish", "error.frame_did_not_finish_because");
+		return 0;
 	}
 	(*env)->CallStaticVoidMethod(env, g_frontend, g_frame, (jint)g_keys, (jboolean)(g_touch != 0), (jint)g_x, (jint)g_y);
 	if ((*env)->ExceptionCheck(env)) {
@@ -347,9 +418,10 @@ int driver_start(const char *classpath, const char *game, int width, int height,
 	return ok;
 }
 
-int driver_frame(int keys, int touch, int x, int y, int send)
+int driver_frame(int keys, int touch, int x, int y, int send, int fgbg)
 {
 	g_sendNow = send;
+	g_fgbgNow = fgbg;
 	g_keys = keys;
 	g_touch = touch;
 	g_x = x;

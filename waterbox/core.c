@@ -71,7 +71,12 @@ static const struct { const char *name; int fj; } kKeys[] = {
  * position). It is not one of the keys frame() takes: the driver tells the
  * game of it in a call of its own, on the frame it changes only. */
 #define BUTTON_SEND (KEY_COUNT + 1)
-#define BUTTON_COUNT (KEY_COUNT + 2)
+/* MIDP FG/BG (chimera#721): FreeJ2ME-Plus's "Move App to BG/FG", which
+ * sends the game to the background and brings it back, a press each. It
+ * comes last, after Send, for the same reason, and the driver tells
+ * FreeJ2ME of it in a call of its own, on the frame it is pressed only. */
+#define BUTTON_FGBG (KEY_COUNT + 2)
+#define BUTTON_COUNT (KEY_COUNT + 3)
 static int g_held[BUTTON_COUNT];
 
 /* where the screen is touched, a fraction of the picture from 0 to 65535 */
@@ -101,6 +106,17 @@ static void setting(const char *name, const char *otherwise, char *out, int size
 {
 	if (wbx_setting_str(name, out, size) <= 0)
 		snprintf(out, (size_t)size, "%s", otherwise);
+}
+
+/* the setting's value is one of the values it has (a project made by hand
+ * can hold anything); else the load error says which */
+static int one_of(const char *name, const char *value, const char *const *values)
+{
+	for (; *values; values++)
+		if (!strcmp(value, *values))
+			return 1;
+	snprintf(g_loadError, sizeof g_loadError, "error.setting_value" TEXT_ARG "%s" TEXT_ARG "%s", name, value);
+	return 0;
 }
 
 static int ends_with(const char *s, const char *tail)
@@ -232,6 +248,24 @@ ECL_EXPORT int Init(void)
 		return 0;
 	}
 	const int soundfont = wbx_setting_bool("customSoundfont", 0);
+	/* chimera#721: the backlight's color, the font's size and a font of the
+	 * project's own, and four more of FreeJ2ME's M3G settings */
+	char backlight[16], fontOffset[8], m3gAA[8], m3gBilinear[8], m3gDither[8], m3gMipmap[16];
+	setting("backlightColor", "Disabled", backlight, sizeof backlight);
+	setting("fontSizeOffset", "0", fontOffset, sizeof fontOffset);
+	setting("m3gAntiAliasing", "app", m3gAA, sizeof m3gAA);
+	setting("m3gBilinearFiltering", "app", m3gBilinear, sizeof m3gBilinear);
+	setting("m3gDithering", "app", m3gDither, sizeof m3gDither);
+	setting("m3gMipmapping", "app", m3gMipmap, sizeof m3gMipmap);
+	const int textfont = wbx_setting_bool("customTextFont", 0);
+	static const char *const kBacklights[] = { "Disabled", "Green", "Cyan", "Orange", "Violet", "Red", NULL };
+	static const char *const kOffsets[] = { "-4", "-3", "-2", "-1", "0", "1", "2", "3", "4", NULL };
+	static const char *const kModes[] = { "off", "app", "on", NULL };
+	static const char *const kMipmaps[] = { "off", "app", "nearest", "linear", NULL };
+	if (!one_of("backlightColor", backlight, kBacklights) || !one_of("fontSizeOffset", fontOffset, kOffsets)
+		|| !one_of("m3gAntiAliasing", m3gAA, kModes) || !one_of("m3gBilinearFiltering", m3gBilinear, kModes)
+		|| !one_of("m3gDithering", m3gDither, kModes) || !one_of("m3gMipmapping", m3gMipmap, kMipmaps))
+		return 0;
 	if (strcmp(fps, "off")) {
 		const int n = atoi(fps);
 		if (n < 2 || n > 80) {
@@ -253,6 +287,23 @@ ECL_EXPORT int Init(void)
 			snprintf(g_loadError, sizeof g_loadError, "error.soundfont_missing");
 			return 0;
 		}
+	}
+	/* the text font (chimera#721): the firmware, where FreeJ2ME looks for
+	 * one, the first .ttf in freej2me_system/customFont. The driver has
+	 * Java read it before the game starts: FreeJ2ME would go on with its own
+	 * font if it did not load, and the project asked for this one. */
+	if (textfont) {
+		mkdir("freej2me_system", 0755);
+		mkdir("freej2me_system/customFont", 0755);
+#ifdef CHIMERA_GUEST
+		if (!memfs_import("textfont.ttf", "/freej2me_system/customFont/textfont.ttf")) {
+#else
+		if (!copy_file("textfont.ttf", "freej2me_system/customFont/textfont.ttf")) {
+#endif
+			snprintf(g_loadError, sizeof g_loadError, "error.textfont_missing");
+			return 0;
+		}
+		driver_check_font("freej2me_system/customFont/textfont.ttf");
 	}
 	int width = 240, height = 320;
 	if (sscanf(size, "%dx%d", &width, &height) != 2 || width < 16 || height < 16 || width * height > MAX_PIXELS) {
@@ -296,7 +347,7 @@ ECL_EXPORT int Init(void)
 		{ "compatMascotV3FovFix", "compatmcv3horizfovfix", 0 },
 	};
 	enum { NCOMPAT = sizeof compat / sizeof compat[0] };
-	static char fj[11 + NCOMPAT][300];
+	static char fj[18 + NCOMPAT][300];
 	int nfj = 0;
 	snprintf(fj[nfj++], sizeof fj[0], "scrwidth=%d", width);
 	snprintf(fj[nfj++], sizeof fj[0], "scrheight=%d", height);
@@ -310,9 +361,27 @@ ECL_EXPORT int Init(void)
 	snprintf(fj[nfj++], sizeof fj[0], "sys.soundfont=%s", soundfont ? "Custom" : "Default");
 	for (int i = 0; i < NCOMPAT; i++)
 		snprintf(fj[nfj++], sizeof fj[0], "%s=%s", compat[i].fj, wbx_setting_bool(compat[i].ours, compat[i].dflt) ? "on" : "off");
+	/* chimera#721's settings are handed to FreeJ2ME only when they are not
+	 * its default (its own settings file has the default already): at the
+	 * defaults the machine runs not one Java instruction more than before
+	 * they existed */
+	if (strcmp(backlight, "Disabled"))
+		snprintf(fj[nfj++], sizeof fj[0], "backlightcolor=%s", backlight);
+	if (strcmp(fontOffset, "0"))
+		snprintf(fj[nfj++], sizeof fj[0], "fontoffset=%s", fontOffset);
+	if (strcmp(m3gAA, "app"))
+		snprintf(fj[nfj++], sizeof fj[0], "m3gantialiasmode=%s", m3gAA);
+	if (strcmp(m3gBilinear, "app"))
+		snprintf(fj[nfj++], sizeof fj[0], "m3gbilinearmode=%s", m3gBilinear);
+	if (strcmp(m3gDither, "app"))
+		snprintf(fj[nfj++], sizeof fj[0], "m3gditheringmode=%s", m3gDither);
+	if (strcmp(m3gMipmap, "app"))
+		snprintf(fj[nfj++], sizeof fj[0], "m3gmipmapmode=%s", m3gMipmap);
+	if (textfont)
+		snprintf(fj[nfj++], sizeof fj[0], "sys.textfont=Custom");
 	if (savedata[0])
 		snprintf(fj[nfj++], sizeof fj[0], "chimera.savedata=%.256s", savedata);
-	const char *fjs[11 + NCOMPAT];
+	const char *fjs[18 + NCOMPAT];
 	for (int i = 0; i < nfj; i++)
 		fjs[i] = fj[i];
 
@@ -333,7 +402,8 @@ ECL_EXPORT int Init(void)
 ECL_EXPORT int GetButtonCount(void) { return BUTTON_COUNT; }
 ECL_EXPORT const char *GetButtonName(int32_t i)
 {
-	return i >= 0 && i < KEY_COUNT ? kKeys[i].name : i == BUTTON_TOUCH ? "Touch" : i == BUTTON_SEND ? "Send" : "";
+	return i >= 0 && i < KEY_COUNT ? kKeys[i].name : i == BUTTON_TOUCH ? "Touch" : i == BUTTON_SEND ? "Send"
+		: i == BUTTON_FGBG ? "MIDP FG/BG" : "";
 }
 ECL_EXPORT int IsButtonActive(int32_t i) { return i >= 0 && i < BUTTON_COUNT; }
 ECL_EXPORT void SetButton(int32_t i, int32_t state)
@@ -389,7 +459,7 @@ ECL_EXPORT void FrameAdvance(uint64_t packed)
 			y = sx;
 		}
 	}
-	if (!driver_frame(keys, g_held[BUTTON_TOUCH], x, y, g_held[BUTTON_SEND])) {
+	if (!driver_frame(keys, g_held[BUTTON_TOUCH], x, y, g_held[BUTTON_SEND], g_held[BUTTON_FGBG])) {
 		/* the program died: the machine stops where it is */
 		fprintf(stderr, "freej2me: %s\n", driver_error());
 		g_running = 0;
