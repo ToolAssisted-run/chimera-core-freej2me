@@ -547,6 +547,69 @@ done
 check "j2me:m3g" "the M3G settings reach FreeJ2ME's 3D renderer ($(floor_colours "$work/m3gdef.raw" 2> /dev/null) colours in the floors): left/right floor against the default at frame 120:$m3g_got" \
 	cond '[ "${m3g_got# }" = "$m3g_want" ] && [ "$(floor_colours "$work/m3gdef.raw")" -ge 16 ]'
 
+# The new settings through savestates. Each runs the same inputs three
+# times: straight, saved and loaded around every frame ("every frame"), and
+# saved at frame 150 and loaded into a new host ("new process"), and the
+# test says which of the two left the straight run, at which report and in
+# which part. One test a setting, so a failure names it (on aarch64 the
+# all-settings test failed in CI while x86-64 passed, chimera#721), then
+# all of them at once.
+# why <straight> <other>: nothing if two runs' reports and end states are
+# the same, else the first report that differs and its parts (picture,
+# sound, lag, memory), or "the state at the end"
+why() { python3 - "$1" "$2" <<'PY'
+import sys
+def rows(p):
+    try:
+        return [l.split() for l in open(p) if l.startswith(("frame", "state"))]
+    except OSError:
+        return []
+a, b = rows(sys.argv[1]), rows(sys.argv[2])
+if not a or not b:
+    print("gave no reports")
+    sys.exit()
+for x, y in zip(a, b):
+    if x == y:
+        continue
+    if x[0] == "frame" and y[0] == "frame" and len(x) == len(y) == 12:
+        # frame N ram R vid WxH V aud n A lag L
+        parts = [name for name, i in (("picture size", 5), ("picture", 6), ("sound", 9), ("lag", 11), ("memory", 3)) if x[i] != y[i]]
+        print("differs from report %s (%s)" % (x[1], ", ".join(parts)))
+    else:
+        print("differs in the state at the end")
+    sys.exit()
+if len(a) != len(b):
+    print("stopped early (%d lines of reports and state, not %d)" % (len(b), len(a)))
+PY
+}
+st_play="--frames 300 --report 10 --press $right:60:30 --press $fire:70:1"
+# states_leg <test> <what> <settings> <font|-> [more presses]
+states_leg() {
+	sl_name="$1"; sl_what="$2"; sl_set="$3"; sl_font="$4"; shift 4
+	folder "st-$sl_name" "$sl_set" "$midlet"
+	[ "$sl_font" = font ] && cp "$tfont" "$work/st-$sl_name/textfont.ttf" 2> /dev/null
+	# shellcheck disable=SC2086
+	box "st-$sl_name" "st-$sl_name" $st_play "$@" --state-hash
+	# shellcheck disable=SC2086
+	box "st-$sl_name-rr" "st-$sl_name" $st_play "$@" --state-hash --rerecord
+	# shellcheck disable=SC2086
+	box "st-$sl_name-ss" "st-$sl_name" $st_play "$@" --state-hash --session
+	sl_rr="$(why "$work/st-$sl_name.out" "$work/st-$sl_name-rr.out")"
+	sl_ss="$(why "$work/st-$sl_name.out" "$work/st-$sl_name-ss.out")"
+	sl_lines="$(lines "$work/st-$sl_name.out")"
+	check "states:$sl_name" "$sl_what, the run is the straight run (every report and the state at the end, $(pictures "$work/st-$sl_name.out") pictures in $sl_lines reports) saved and loaded around every frame: ${sl_rr:-the same}; and saved at frame 150 and loaded into a new host: ${sl_ss:-the same}" \
+		cond '[ "$sl_lines" = 30 ] && [ -z "$sl_rr" ] && [ -z "$sl_ss" ]'
+}
+states_leg backlight "With Backlight Color Orange" '{"backlightColor":"Orange"}' -
+states_leg font-size "With Font Size Offset +3" '{"fontSizeOffset":"3"}' -
+states_leg text-font "With Use custom text font (DejaVu Serif Bold)" '{"customTextFont":true}' font
+states_leg m3g-scene "With the MIDlet's 3D scene on (3 at frame 30) and the M3G settings at their defaults" '{}' - --press "$num3":30:1
+states_leg m3g-aa "With the 3D scene and M3G Anti-Aliasing Force-Enabled" '{"m3gAntiAliasing":"on"}' - --press "$num3":30:1
+states_leg m3g-bilinear "With the 3D scene and M3G Bilinear Filtering Force-Enabled" '{"m3gBilinearFiltering":"on"}' - --press "$num3":30:1
+states_leg m3g-dithering "With the 3D scene and M3G Dithering Force-Enabled" '{"m3gDithering":"on"}' - --press "$num3":30:1
+states_leg m3g-mipmap "With the 3D scene and M3G Mipmapping Force-Nearest" '{"m3gMipmapping":"nearest"}' - --press "$num3":30:1
+states_leg fg-bg "With MIDP FG/BG held from frame 140 to 159 (across the new host at 150) and pressed again at 200" '{}' - --press "$fgbg":140:20 --press "$fgbg":200:1
+
 # all of them at once, with MIDP FG/BG held across frame 150 (where the
 # session run moves to a new host): the same machine through savestates
 folder all '{"backlightColor":"Orange","fontSizeOffset":"3","customTextFont":true,"m3gAntiAliasing":"on","m3gBilinearFiltering":"on","m3gDithering":"on","m3gMipmapping":"nearest"}' "$midlet"
@@ -558,8 +621,9 @@ box alla all $all --state-hash
 box allrr all $all --state-hash --rerecord
 # shellcheck disable=SC2086
 box allss all $all --state-hash --session
-check "settings:states" "with every new setting changed and MIDP FG/BG held across frame 150, saved and loaded around every frame, and saved at 150 and loaded into a new host, the run is the straight run: every report and the state at the end ($(pictures "$work/alla.out") pictures in 30 reports)" \
-	cond '[ "$(lines "$work/alla.out")" = 30 ] && [ "$(pictures "$work/alla.out")" -ge 10 ] && same "$work/alla.out" "$work/allrr.out" && same "$work/alla.out" "$work/allss.out"'
+all_rr="$(why "$work/alla.out" "$work/allrr.out")"; all_ss="$(why "$work/alla.out" "$work/allss.out")"
+check "settings:states" "with every new setting changed, the 3D scene on and MIDP FG/BG held across frame 150, the run is the straight run (every report and the state at the end, $(pictures "$work/alla.out") pictures in 30 reports) saved and loaded around every frame: ${all_rr:-the same}; and saved at frame 150 and loaded into a new host: ${all_ss:-the same}" \
+	cond '[ "$(lines "$work/alla.out")" = 30 ] && [ "$(pictures "$work/alla.out")" -ge 10 ] && [ -z "$all_rr" ] && [ -z "$all_ss" ]'
 
 # ------------------------------------------------- save data and memory
 # the MIDlet saves its score in a record store every 30 of its frames, and

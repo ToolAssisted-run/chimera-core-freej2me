@@ -829,6 +829,44 @@ Native and sandbox are not compared in this core, so a setting's effect
 natively was only checked to reach FreeJ2ME's settings files. Not tried: a
 commercial game that draws with M3G, a DoJa game, and Windows or macOS.
 
+## 2026-12-03 - the savestate test taken apart (chimera#721)
+
+CI's aarch64 job failed `settings:states` on be91a95, twice (run
+47141721089): 54 passed, 1 failed, 5 skipped (the games), while x86-64
+passed everything. The test said only that it failed: not which of its two
+comparisons, where, or in what. There is no aarch64 machine here. An arm64
+Ubuntu run through qemu-aarch64 in user mode (with proot) builds miniBox,
+but miniBox's own tests fail there (15 of 33; the sandbox stops before the
+guest starts), as its tracking of written pages by page protection does
+not survive qemu's emulated protections. So no aarch64 run of this core
+could be made, and the cause is not known yet.
+
+So the test now says what happened, and is split so that the next aarch64
+run names the setting:
+
+- Each run of the same inputs is compared with the straight run twice:
+  saved and loaded around every frame, and saved at frame 150 and loaded
+  into a new host. The test says, for each, "the same", or from which
+  report it differs and in which parts (picture, its size, sound, lag,
+  memory), or that only the state at the end differs.
+- One test a setting, each with every other at its default:
+  `states:backlight` (Orange), `states:font-size` (+3), `states:text-font`
+  (DejaVu Serif Bold), `states:m3g-scene` (the MIDlet's 3D scene, M3G
+  settings at their defaults), `states:m3g-aa`, `states:m3g-bilinear`,
+  `states:m3g-dithering` (each Force-Enabled, with the scene),
+  `states:m3g-mipmap` (Force-Nearest, with the scene) and `states:fg-bg`
+  (held from frame 140 to 159, across the new host, and pressed again at
+  200). `settings:states` is all of them at once, as before.
+
+Tested on x86-64, with the package in a Chimera checkout and the five
+commercial games: the test script passed 69 of 69. Broken on purpose (a
+count of the frames a process has run, kept in memory no state carries,
+pressing Fire at the 200th when a new setting or button is in play), all
+ten failed, each saying "saved and loaded around every frame: the same;
+and saved at frame 150 and loaded into a new host: differs from report
+200" with the parts (memory, and the picture for three of them), while
+`box:session`, the same check with nothing new in play, passed.
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none
