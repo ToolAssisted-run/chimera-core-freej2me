@@ -575,12 +575,28 @@ for x, y in zip(a, b):
         # frame N ram R vid WxH V aud n A lag L
         parts = [name for name, i in (("picture size", 5), ("picture", 6), ("sound", 9), ("lag", 11), ("memory", 3)) if x[i] != y[i]]
         print("differs from report %s (%s)" % (x[1], ", ".join(parts)))
+    elif x[0] == "state" and y[0] == "state" and x[3:] != y[3:]:
+        print("differs in the state at the end (%s bytes against %s)" % (x[3], y[3]))
     else:
         print("differs in the state at the end")
     sys.exit()
 if len(a) != len(b):
     print("stopped early (%d lines of reports and state, not %d)" % (len(b), len(a)))
 PY
+}
+# where_states <straight> <every frame> <new process>: for a run whose
+# state at the end differs from the straight run's, where in the state
+# (tests/state-diff.py: the memory, at which address and in what, or the
+# threads, the floating-point words, the open files); the states go after
+where_states() {
+	for ws in "$2:saved and loaded around every frame" "$3:saved at frame 150 and loaded into a new host"; do
+		ws_run="${ws%%:*}"
+		if [ -n "$(why "$work/$1.out" "$work/$ws_run.out")" ] && [ -f "$work/$1.state" ] && [ -f "$work/$ws_run.state" ]; then
+			echo "    ${ws#*:}, where its state at the end differs from the straight run's:"
+			python3 "$root/tests/state-diff.py" "$work/$1.state" "$work/$ws_run.state" "$core" "$here/waterbox.config" 2>&1 | sed 's/^/      /'
+		fi
+	done
+	rm -f "$work/$1.state" "$work/$2.state" "$work/$3.state"
 }
 st_play="--frames 300 --report 10 --press $right:60:30 --press $fire:70:1"
 # states_leg <test> <what> <settings> <font|-> [more presses]
@@ -589,16 +605,17 @@ states_leg() {
 	folder "st-$sl_name" "$sl_set" "$midlet"
 	[ "$sl_font" = font ] && cp "$tfont" "$work/st-$sl_name/textfont.ttf" 2> /dev/null
 	# shellcheck disable=SC2086
-	box "st-$sl_name" "st-$sl_name" $st_play "$@" --state-hash
+	box "st-$sl_name" "st-$sl_name" $st_play "$@" --state-out "$work/st-$sl_name.state"
 	# shellcheck disable=SC2086
-	box "st-$sl_name-rr" "st-$sl_name" $st_play "$@" --state-hash --rerecord
+	box "st-$sl_name-rr" "st-$sl_name" $st_play "$@" --state-out "$work/st-$sl_name-rr.state" --rerecord
 	# shellcheck disable=SC2086
-	box "st-$sl_name-ss" "st-$sl_name" $st_play "$@" --state-hash --session
+	box "st-$sl_name-ss" "st-$sl_name" $st_play "$@" --state-out "$work/st-$sl_name-ss.state" --session
 	sl_rr="$(why "$work/st-$sl_name.out" "$work/st-$sl_name-rr.out")"
 	sl_ss="$(why "$work/st-$sl_name.out" "$work/st-$sl_name-ss.out")"
 	sl_lines="$(lines "$work/st-$sl_name.out")"
 	check "states:$sl_name" "$sl_what, the run is the straight run (every report and the state at the end, $(pictures "$work/st-$sl_name.out") pictures in $sl_lines reports) saved and loaded around every frame: ${sl_rr:-the same}; and saved at frame 150 and loaded into a new host: ${sl_ss:-the same}" \
 		cond '[ "$sl_lines" = 30 ] && [ -z "$sl_rr" ] && [ -z "$sl_ss" ]'
+	where_states "st-$sl_name" "st-$sl_name-rr" "st-$sl_name-ss"
 }
 states_leg backlight "With Backlight Color Orange" '{"backlightColor":"Orange"}' -
 states_leg font-size "With Font Size Offset +3" '{"fontSizeOffset":"3"}' -
@@ -616,14 +633,15 @@ folder all '{"backlightColor":"Orange","fontSizeOffset":"3","customTextFont":tru
 cp "$tfont" "$work/all/textfont.ttf" 2> /dev/null
 all="--frames 300 --report 10 --press $num3:30:1 --press $right:60:30 --press $fire:70:1 --press $fgbg:140:20 --press $fgbg:200:1"
 # shellcheck disable=SC2086
-box alla all $all --state-hash
+box alla all $all --state-out "$work/alla.state"
 # shellcheck disable=SC2086
-box allrr all $all --state-hash --rerecord
+box allrr all $all --state-out "$work/allrr.state" --rerecord
 # shellcheck disable=SC2086
-box allss all $all --state-hash --session
+box allss all $all --state-out "$work/allss.state" --session
 all_rr="$(why "$work/alla.out" "$work/allrr.out")"; all_ss="$(why "$work/alla.out" "$work/allss.out")"
 check "settings:states" "with every new setting changed, the 3D scene on and MIDP FG/BG held across frame 150, the run is the straight run (every report and the state at the end, $(pictures "$work/alla.out") pictures in 30 reports) saved and loaded around every frame: ${all_rr:-the same}; and saved at frame 150 and loaded into a new host: ${all_ss:-the same}" \
 	cond '[ "$(lines "$work/alla.out")" = 30 ] && [ "$(pictures "$work/alla.out")" -ge 10 ] && [ -z "$all_rr" ] && [ -z "$all_ss" ]'
+where_states alla allrr allss
 
 # ------------------------------------------------- save data and memory
 # the MIDlet saves its score in a record store every 30 of its frames, and

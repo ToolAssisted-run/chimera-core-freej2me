@@ -42,7 +42,8 @@ design log, with what was decided, why, and what was measured.
   `check-keybinds.py`.
 - `tests/midlet/` - the test MIDlet; `tests/make-project.py` writes a
   project, `tests/check-key-names.py` checks the default bindings,
-  `tests/vid2png.py` turns a runner's picture into a PNG.
+  `tests/vid2png.py` turns a runner's picture into a PNG, `tests/state-diff.py`
+  says where two of the core's savestates differ.
 - `tests/games-local/` - commercial games for the `game:` tests, named by
   SHA-1 in `run-gate.sh`. Ignored by git: never committed, never uploaded
   to CI or attached to an issue.

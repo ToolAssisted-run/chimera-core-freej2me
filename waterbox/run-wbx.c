@@ -14,6 +14,8 @@
  * kept in guest state shows.
  * --state-hash prints, after the run, a digest of the whole saved machine:
  * two runs that end in the same machine print the same line.
+ * --state-out FILE does the same and also writes that machine to FILE
+ * (tests/state-diff.py says where two of them differ).
  * --save-at N FILE writes the machine to FILE before frame N, and carries on;
  * --resume FILE N, in another process, loads it and runs from frame N: the
  * reports from there must be the straight run's. --dump-baseline FILE writes
@@ -89,6 +91,7 @@ static int g_rerecord;
 static int g_session;
 static int g_rewind;
 static int g_stateHash;
+static const char *g_stateOut;
 static long g_saveAt = -1;
 static const char *g_saveFile, *g_resumeFile, *g_baselineFile;
 static long g_resumeAt;
@@ -304,6 +307,7 @@ int main(int argc, char **argv)
 		if (!strcmp(argv[i], "--session")) g_session = 1;
 		if (!strcmp(argv[i], "--rewind")) g_rewind = 1;
 		if (!strcmp(argv[i], "--state-hash")) { g_stateHash = 1; memmove(argv + i, argv + i + 1, (size_t)(argc - i - 1) * sizeof *argv); argc--; i--; }
+		else if (!strcmp(argv[i], "--state-out") && i + 1 < argc) { g_stateHash = 1; g_stateOut = argv[i + 1]; memmove(argv + i, argv + i + 2, (size_t)(argc - i - 2) * sizeof *argv); argc -= 2; i--; }
 		else if (!strcmp(argv[i], "--save-at") && i + 2 < argc) { g_saveAt = strtol(argv[i + 1], 0, 0); g_saveFile = argv[i + 2]; memmove(argv + i, argv + i + 3, (size_t)(argc - i - 3) * sizeof *argv); argc -= 3; i--; }
 		else if (!strcmp(argv[i], "--resume") && i + 2 < argc) { g_resumeFile = argv[i + 1]; g_resumeAt = strtol(argv[i + 2], 0, 0); memmove(argv + i, argv + i + 3, (size_t)(argc - i - 3) * sizeof *argv); argc -= 3; i--; }
 		else if (!strcmp(argv[i], "--dump-baseline") && i + 1 < argc) { g_baselineFile = argv[i + 1]; memmove(argv + i, argv + i + 2, (size_t)(argc - i - 2) * sizeof *argv); argc -= 2; i--; }
@@ -411,6 +415,12 @@ int main(int argc, char **argv)
 		wbx_save_state(g_host, mem_write, (uintptr_t)&all, &r);
 		if (r.error_message[0]) { fprintf(stderr, "save_state: %s\n", r.error_message); return 1; }
 		printf("state %016" PRIx64 " bytes %zu\n", gate_fnv(0, all.b, all.len), all.len);
+		if (g_stateOut)
+		{
+			FILE *f = fopen(g_stateOut, "wb");
+			if (!f || fwrite(all.b, 1, all.len, f) != all.len) { perror(g_stateOut); return 1; }
+			fclose(f);
+		}
 		free(all.b);
 	}
 	if (g_rerecord || g_session)

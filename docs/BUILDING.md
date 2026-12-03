@@ -92,7 +92,8 @@ a project would mount: the game under its name, `slots`
 options are in `waterbox/gate-harness.h`: `--frames`, `--report`,
 `--press INDEX:FIRST:COUNT`, `--axis`, `--vid-out` (a name with `%ld` in it
 gets a picture at every report), `--aud-out`, and for `run-wbx`
-`--rerecord`, `--session`, `--rewind`, `--state-hash`, `--save-at N FILE`,
+`--rerecord`, `--session`, `--rewind`, `--state-hash`, `--state-out FILE` (the
+state at the end, for `tests/state-diff.py`), `--save-at N FILE`,
 `--resume FILE N` and `--dump-baseline FILE` (`run-wbx.c` says what each
 does). `run-native` works inside the game's folder: give it absolute paths
 for its output.

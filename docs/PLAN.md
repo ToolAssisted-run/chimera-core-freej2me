@@ -867,6 +867,36 @@ and saved at frame 150 and loaded into a new host: differs from report
 200" with the parts (memory, and the picture for three of them), while
 `box:session`, the same check with nothing new in play, passed.
 
+## 2026-12-03 - where in the state (chimera#721)
+
+CI's aarch64 run of 5feaab9 named it: the six tests with the MIDlet's 3D
+(M3G) scene on failed, `states:m3g-scene` at the M3G defaults among them,
+and every other passed, the custom font included. Each said that every
+report was the same (picture, sound, lag, the Java heap) and only the state
+at the end differed, saved and loaded around every frame and moved to a new
+host alike. M3G is Java code and the Java heap was the same at the last
+report, so what differs is outside the heap: memory the VM keeps for itself,
+the threads' records, or the floating-point words, which miniBox keeps in
+the state too.
+
+So the test now says where. `run-wbx --state-out FILE` writes the state at
+the end, and `tests/state-diff.py` reads two of them as miniBox writes them
+(host.c, memblock.c, threading.c): the memory's page maps, each page's
+bytes, the thread set, the floating-point words, the open files. For
+memory it names the guest address and what is there: a section of
+core.wbx, a guest stack, the sbrk heap, the mmap arena. A savestate test
+whose state at the end differs prints that under its line.
+
+Tested on x86-64 (jaffanator01): the test script passed 69 of 69. With a
+count kept in memory no state carries written into a byte of .bss each
+frame, and a division by zero at the 200th frame a process runs (which sets
+a floating-point flag), the run moved to a new host gave the straight run's
+reports, and the tool said "0x36f05c68db1, .bss of core.wbx: 1 byte(s)" (the
+byte, by the symbol table) and that the floating-point words differ; saved
+and loaded around every frame it said "the same". Two states of the same
+run read as the same, and a byte changed by hand in a copy was found at
+its address.
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none
