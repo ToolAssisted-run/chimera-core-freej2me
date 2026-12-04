@@ -923,6 +923,39 @@ and "+0x5e2e into the mmap of 0x101000 bytes", the buffer; a byte flipped
 by hand in a state on a thread's stack was named as "on thread 13's
 stack, 0x1d30 bytes below its stack pointer".
 
+## 2026-12-04 - a signed return address (chimera#721)
+
+CI's aarch64 run of 7253833 named the place, the same in all six failing
+tests: the byte is on the stack of the guest thread with tid 4 (a 1 MiB
+stack, one of the Java machine's own threads), 0x3822 bytes below its stack
+pointer, in a part of the stack no longer in use. The 8 bytes around it are
+a return address into the code, 0x36f0066e540, and the byte that differs is
+its second-highest: 0x45 in the straight run, 0x38, 0x59, 0x63 and 0x2c in
+the others.
+
+That is pointer authentication, which aarch64 CPUs from ARMv8.3 on have: a
+function built with it signs its return address with a key the kernel picks
+for each process, in the address's unused top bits. This core builds
+nothing with it: build-guest.py drops the JDK's own -mbranch-protection and
+adds miniBox's flags, -mbranch-protection=none among them, and
+build-guest.sh builds libffi and the core's C with the same flags. But
+every aarch64 core links libgcc, which Ubuntu builds with signing, and
+musl's printf of a floating-point number calls libgcc for its long double
+arithmetic (__multf3 and the others; in the package CI built on 2026-12-03,
+fmt_fp is at 0x36f0066d8b8, beside that address). That package has 155
+signing instructions, every one in a libgcc function. Which call in a run
+of the 3D scene leaves the address behind was not traced.
+
+Fixed in miniBox (108521d), which this core gets through Chimera
+(8f57bff): wbx-tp-rewrite.py, which build-guest.sh runs on an aarch64
+core.wbx, turns each of those instructions into a nop, and check-wbx.sh,
+which build-guest.sh runs next, refuses an aarch64 core.wbx that still
+signs. Nothing in this repository changes for it. On x86-64 nothing changes
+at all. Tested on x86-64 with the aarch64 package from CI: 155 such
+instructions before the new tool, none after, and no other word changed.
+Not proved yet: the savestate tests on the arm64 runners. CI's aarch64 run
+on Chimera's commit is that check.
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none
