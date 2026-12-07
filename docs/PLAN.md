@@ -956,6 +956,98 @@ instructions before the new tool, none after, and no other word changed.
 Not proved yet: the savestate tests on the arm64 runners. CI's aarch64 run
 on Chimera's commit is that check.
 
+## 2026-12-07 - MIDI music too fast: a frame was longer than 1/60 s (chimera#730)
+
+A user reported that the music of Need for Speed: Most Wanted (EA, 2006)
+plays faster in the core than in FreeJ2ME-Plus 1.53 on Java 8, more so
+with their own soundfont than with Java's sounds. A commenter found another
+game's title tune at the right speed. The game is not here; the reporter's
+two projects were read (their settings and inputs), not run.
+
+- **The cause, in the core's front end.** Java's MIDI sequencer keeps time
+  by the clock (RealTimeSequencer reads System.nanoTime about every
+  millisecond and sends the notes that are due). The sound of a frame is
+  always 735 samples, 1/60 s. So the music plays at its tempo only if a
+  frame is 1/60 s of the machine's clock. It was longer: `Frontend.frame`
+  slept a whole 1/60 s whatever the frame's own work had taken - the keys,
+  the copy of the picture, the mix of every sound line (one a MIDI
+  synthesizer) - and the clock moved on through that work, as every piece of
+  Java code costs time (patch 0002), and as the synthesizer and the game's
+  threads ran between this thread's steps (miniBox runs one thread at a
+  time and adds each one's time to the one clock). How much longer depends
+  on what runs in that time: more synthesizers made it longer (measured
+  below); a soundfont with more to compute for each note, as the reporter
+  had, presumably too (not measured). Not upstream's, and not OpenJDK 21's:
+  on a real machine the clock and the sound card both run in real time.
+- **Measured** with a new test MIDlet, the tempo MIDlet, which plays a
+  file whose tempo changes half way (a note every 0.5 s, then every 0.3 s)
+  while a thread of its keeps the machine busy (Num 1 stops it): the time
+  between its notes, as the sound of 1200 frames has them (the
+  median of about 20 gaps of each kind):
+
+  | run (frames 120 to 1200)              | notes 0.5 s apart | notes 0.3 s apart |
+  |---------------------------------------|-------------------|-------------------|
+  | before, busy, 4 MIDI synthesizers     | 0.45 s            | 0.27 s            |
+  | before, idle (Num 1), 4 synthesizers  | 0.45 s            | 0.27 s            |
+  | before, busy, 1 synthesizer           | 0.48 s            | 0.29 s            |
+  | after, each of the three              | 0.50 s            | 0.30 s            |
+
+  So the music was about a tenth too fast at the default 4 synthesizers
+  (each one's sound line is mixed in the frame's own work), a few hundredths
+  at 1; the tempo change itself was played right, as was the file's
+  division (96 ticks a beat). Neither the sequencer, the synthesizer nor
+  FreeJ2ME-Plus is at fault.
+- **The fix.** A frame now sleeps until 1/60 s after the last frame was due
+  to end, not 1/60 s from when it sleeps: the time the frame's own work
+  took is taken off its sleep. Over any stretch of frames the clock moves
+  1/60 s a frame, as long as the machine is not busy for longer than a
+  whole frame in one frame; a frame that runs over by more than a frame
+  does not sleep, and is not made up for after (a game that does a second
+  of work in a key press would otherwise get frames with no time in them
+  for a while). Nothing reads the host's clock, so the machine is the same
+  in every run.
+- **What it changes.** Every game's timing, not only its music. A frame
+  was about a tenth longer than 1/60 s of the machine's clock (with the
+  default 4 synthesizers), so a game that times itself by the clock got a
+  tenth more of its time each frame. Now it does not, and a game gets to
+  each screen about 1.1 times as many frames in: Doom RPG's screens that
+  came at frames 450, 660, 900, 1110 and 1320 now come at 510, 750, 990,
+  1230 and 1470, the same pictures; Baldur's Gate's loading screens at 510
+  to 570 instead of 450 to 510. A movie made with an earlier build will not
+  play back the same where the game's timing matters; it plays with the
+  core version it was made with, which its project names and which Chimera
+  keeps beside the new one (as for 1.53, 2026-12-03). The machine is still
+  the same in every run: nothing reads the host's clock.
+- **Tests.** New: `j2me:tempo`, the tempo MIDlet for 1200 frames, busy and
+  idle, its notes 0.5 and 0.3 s apart in the sound within 15 ms (the median
+  gap). Broken on purpose: the same test on the core without the fix
+  failed (0.45 and 0.27 s, busy and idle), and passed with it. Changed for
+  the new timing, as the games are later in frames: the game tests run 1.1
+  times as many frames with their presses 1.1 times later (990 frames and
+  Fire at 330, 495, 660 and 825; Doom RPG 1980 frames and Fire at 1056,
+  1320, 1485 and 1650, a report every 33), else Baldur's Gate showed 3
+  pictures of the 4 asked for and Doom RPG's first Fire came before its
+  sound question; and `j2me:fg-bg` presses MIDP FG/BG the second time at
+  frame 211 instead of 210, as the MIDlet now draws in the very frame it
+  is brought back, which the 30 frames it counts included.
+- **A game gets less of the clock in a frame than before**, since the
+  frame no longer stretches. The test MIDlet, which draws and then sleeps
+  33 ms, gave a new picture in 153 of 300 frames before and 123 now with
+  Sound off (lag frames 147 and 177), and in 150 and 101 with the default 4
+  synthesizers (lag 150 and 199; `j2me:lag` allows up to 200 at Frame Limit
+  60). With
+  music the drop is larger, because the Java synthesizer's work counts on
+  the same clock, as everything in the machine does; on a phone the music
+  chip costs the game nothing. Whether the synthesizer's threads should be
+  left off the clock is a question of its own, not taken up here.
+- **Tested** on these files before the commit, with the package in a
+  Chimera checkout and the five commercial games: the test script passed
+  70 of 70, the window test 3 of 3 (Doom RPG included), Chimera's package
+  checks (27) and `check-core-texts.py` (126 keys) passed. Not tried: the
+  game of the report, which is not here; a custom soundfont's share of the
+  speed-up; aarch64 (no machine here: CI's arm64 job is the check), and
+  Windows and macOS.
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none

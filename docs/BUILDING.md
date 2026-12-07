@@ -77,7 +77,8 @@ if it is new, and run that script.
 4. **The native runner** (`waterbox/build-native.sh -m <miniBox>`):
    `core.c` and `driver.c` over the host's own Zero VM, as
    `build/bin/run-native`.
-5. **The test MIDlet** (`tests/midlet/build.sh`).
+5. **The test MIDlets** (`tests/midlet/build.sh`): the test MIDlet, and the
+   tempo MIDlet the test `j2me:tempo` plays.
 6. **The package** (`waterbox/build-package.sh -r <chimera checkout>`): runs
    whatever of steps 1 to 3 is missing, then writes
    `build/Cores/freej2me.chimeraCore` in the Chimera checkout. Packaging
@@ -104,7 +105,7 @@ for its output.
 CHIMERA_ROOT=<chimera checkout> bash waterbox/run-gate.sh
 ```
 
-69 tests, about 30 minutes on a machine busy with other work. Without
+70 tests, about 30 minutes on a machine busy with other work. Without
 `CHIMERA_ROOT` the seven that need Chimera are skipped. Five run commercial
 games, which are never in the repository: put the files in
 `tests/games-local` (ignored by git), or name their folder in `GAMES_DIR`;

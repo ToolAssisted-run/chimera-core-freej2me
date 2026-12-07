@@ -20,7 +20,7 @@ tests pass. Chimera's Core Manager lists it.
   (to level 1, with its music), Baldur's Gate, Cars 2 (to its name screen,
   with sound), Doom RPG (a Russian build: through its sound question, menu
   and loading into the story, with music) and The Game of Life. Doom RPG is
-  the same through savestates around every one of 1800 frames.
+  the same through savestates around every one of 1980 frames.
 - Windows: the test MIDlet's project gives the same pictures in Chimera's
   Windows headless runner as on Linux, and a state saved on either and
   loaded by another run continues the same.

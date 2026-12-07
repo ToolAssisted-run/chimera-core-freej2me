@@ -233,6 +233,26 @@ PY
 check "j2me:sound-start" "the MIDI tune is heard from frame $first (within 10 frames: the synthesizer is paced by the frames alone)" \
 	cond '[ "$first" -ge 0 ] && [ "$first" -le 10 ]'
 
+# MIDI music in time (chimera#730). The tempo MIDlet plays a file whose
+# tempo changes half way through - a note every 0.5 s, then every 0.3 s -
+# while a thread of its own keeps the machine busy, as a game that draws as
+# fast as it can does; Num 1 stops that thread. The sequencer keeps time by
+# the machine's clock and a frame's sound is 1/60 s, so the notes come 0.5
+# and 0.3 s apart in the sound only when a frame is 1/60 s of the clock.
+# Each frame used to sleep a whole 1/60 s whatever the frame's own work had
+# taken, and the music came out a tenth faster: notes 0.45 and 0.27 s
+# apart, busy or idle, with four MIDI synthesizers (docs/PLAN.md).
+tempo="$root/build/tests/midlet/test-tempo.jar"
+folder tempo '{}' "$tempo"
+box tempobusy tempo --frames 1200 --report 600 --aud-out "$work/tempobusy.raw"
+box tempoidle tempo --frames 1200 --report 600 --press "$(index t 'Num 1')":0:5 --aud-out "$work/tempoidle.raw"
+tb="$(python3 "$root/tests/tempo.py" "$work/tempobusy.raw" 2 2> /dev/null | tail -1)"
+ti="$(python3 "$root/tests/tempo.py" "$work/tempoidle.raw" 2 2> /dev/null | tail -1)"
+# "slow N GAP fast N GAP": at least 5 gaps of each, 0.5 and 0.3 s within 15 ms
+in_time() { echo "$1" | awk '$1 == "slow" && $2 >= 5 && $5 >= 5 && $3 > 0.485 && $3 < 0.515 && $6 > 0.285 && $6 < 0.315 { ok = 1 } END { exit !ok }'; }
+check "j2me:tempo" "a MIDI file with a tempo change plays in time: notes 0.5 and 0.3 s apart are, in the sound, busy: $tb; idle: $ti (gaps in seconds)" \
+	cond 'in_time "$tb" && in_time "$ti"'
+
 box sfx t --frames 300 --report 30 --press "$num5":150:1 --press "$fire":180:1
 check "j2me:effects" "a beep (a WAV clip) on Num 5 at frame 150 and a tone on Fire at 180: the sound is the idle run's before frame 150 and differs from it on" \
 	same_until "$work/idle.out" "$work/sfx.out" 149
@@ -442,13 +462,15 @@ PY
 }
 # lagat <run> <frame>: the lag frames counted by that report, -1 if there is none
 lagat() { la="$(stream "$1" | awk -v f="$2" '$2 == f {print $NF}')"; echo "${la:--1}"; }
-box fgbg t --frames 300 --report 30 --press "$fgbg":150:1 --press "$fgbg":210:1 --vid-out "$work/fgbg-%ld.raw"
+# the second press at 211, after the 30 frames counted: the MIDlet may draw
+# in the very frame it is brought back (it does since chimera#730)
+box fgbg t --frames 300 --report 30 --press "$fgbg":150:1 --press "$fgbg":211:1 --vid-out "$work/fgbg-%ld.raw"
 box fgidle t --frames 300 --report 30 --vid-out "$work/fgidle-%ld.raw"
 box fgheld t --frames 300 --report 30 --press "$fgbg":150:120
 fg_hidden=$(( $(lagat "$work/fgbg.out" 210) - $(lagat "$work/fgbg.out" 180) ))
 fg_idle=$(( $(lagat "$work/fgidle.out" 210) - $(lagat "$work/fgidle.out" 180) ))
 fg_held=$(( $(lagat "$work/fgheld.out" 300) - $(lagat "$work/fgheld.out" 180) ))
-check "j2me:fg-bg" "MIDP FG/BG pressed at frame 150 sends the MIDlet to the background (the screen veiled at frame 180: $(veiled "$work/fgbg-180.raw"); $fg_hidden lag frames of 30 from 180 to 210, $fg_idle without it) and pressed at 210 brings it back (squares at 300: $(fgsq "$work/fgbg-300.raw"); none pressed: $(fgsq "$work/fgidle-300.raw")); held for 120 frames it acts once ($fg_held lag frames of 120 from 180 to 300)" \
+check "j2me:fg-bg" "MIDP FG/BG pressed at frame 150 sends the MIDlet to the background (the screen veiled at frame 180: $(veiled "$work/fgbg-180.raw"); $fg_hidden lag frames of 30 from 180 to 210, $fg_idle without it) and pressed at 211 brings it back (squares at 300: $(fgsq "$work/fgbg-300.raw"); none pressed: $(fgsq "$work/fgidle-300.raw")); held for 120 frames it acts once ($fg_held lag frames of 120 from 180 to 300)" \
 	cond '[ "$(veiled "$work/fgbg-180.raw")" = yes ] && [ "$(veiled "$work/fgidle-180.raw")" = no ] && [ "$fg_hidden" = 30 ] && [ "$fg_idle" -lt 30 ] && [ "$(fgsq "$work/fgbg-300.raw")" = orange/blue/white/grey ] && [ "$(fgsq "$work/fgidle-300.raw")" = none/none/none/none ] && [ "$fg_held" = 120 ]'
 
 # Backlight Color: FreeJ2ME-Plus ands every pixel of the picture with the
@@ -810,9 +832,11 @@ for g in "Angry_Birds.jar 4cbb0ee80a3801fef8dcf0fdfda4489662fea9e0 angry-birds" 
 	f="$(game "$gfile" "$gsha")"
 	if [ -n "$f" ]; then
 		folder "$gname" '{}' "$f"
-		box "$gname" "$gname" --frames 900 --report 150 --press "$fire":300:3 --press "$fire":450:3 --press "$fire":600:3 --press "$fire":750:3
+		# (frames 1.1 times what they were before chimera#730, when a frame
+		# was about a tenth longer than 1/60 s of the game's clock)
+		box "$gname" "$gname" --frames 990 --report 165 --press "$fire":330:3 --press "$fire":495:3 --press "$fire":660:3 --press "$fire":825:3
 		gout="$work/$gname.out"
-		check "game:$gname" "$gfile starts and draws: $(lines "$gout") reports in 900 frames, $(pictures "$gout") different pictures" \
+		check "game:$gname" "$gfile starts and draws: $(lines "$gout") reports in 990 frames, $(pictures "$gout") different pictures" \
 			cond '[ "$(lines "$gout")" = 6 ] && [ "$(pictures "$gout")" -ge 4 ]'
 	else
 		report "game:$gname" SKIP "$gfile (sha1 $gsha) is not in $games"
@@ -822,12 +846,13 @@ f="$(game Doom.jar 7955b75a4bfd83593938fcf3006a9fa220909666)"
 if [ -n "$f" ]; then
 	folder doom '{}' "$f"
 	# Fire answers its sound question, starts a game and turns its pages
-	doom="--frames 1800 --report 30 --press $fire:960:3 --press $fire:1200:3 --press $fire:1350:3 --press $fire:1500:3"
+	# (frames 1.1 times what they were before chimera#730)
+	doom="--frames 1980 --report 33 --press $fire:1056:3 --press $fire:1320:3 --press $fire:1485:3 --press $fire:1650:3"
 	# shellcheck disable=SC2086
 	box doom-a doom $doom --state-hash
 	# shellcheck disable=SC2086
 	box doom-rr doom $doom --state-hash --rerecord
-	check "game:doom-rpg" "Doom RPG (Doom.jar) starts and plays its music once sound is chosen ($(pictures "$work/doom-a.out") pictures, $(sounds "$work/doom-a.out") sounds in 60 reports), and saved and loaded around every one of 1800 frames it is the straight run: every report and the state at the end" \
+	check "game:doom-rpg" "Doom RPG (Doom.jar) starts and plays its music once sound is chosen ($(pictures "$work/doom-a.out") pictures, $(sounds "$work/doom-a.out") sounds in 60 reports), and saved and loaded around every one of 1980 frames it is the straight run: every report and the state at the end" \
 		cond '[ "$(lines "$work/doom-a.out")" = 60 ] && [ "$(pictures "$work/doom-a.out")" -ge 10 ] && [ "$(sounds "$work/doom-a.out")" -ge 10 ] && same "$work/doom-a.out" "$work/doom-rr.out"'
 else
 	report "game:doom-rpg" SKIP "Doom.jar (sha1 7955b75a4bfd83593938fcf3006a9fa220909666) is not in $games"

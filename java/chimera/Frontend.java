@@ -7,8 +7,9 @@
 	into the core: the core only calls Java, as the java launcher does.
 
 	A frame is 1/60 s of the machine's time. frame() hands FreeJ2ME the
-	keys and the touch that changed, sleeps for that 1/60 s while the game's
-	threads run, then copies the picture and takes 735 samples of sound.
+	keys and the touch that changed, sleeps while the game's threads run
+	until the frame is due to end, 1/60 s after the last one was, then copies
+	the picture and takes 735 samples of sound.
 */
 package chimera;
 
@@ -48,6 +49,9 @@ public final class Frontend
 	private static volatile int pictures;
 
 	private static final long FRAME_NANOS = 16_666_667L;
+	/* when the frame under way is due to end, on the machine's clock (0
+	   before the first) */
+	private static long frameDue;
 
 	private static int[] front;
 	private static int held, lastPressedKey = -1;
@@ -147,8 +151,26 @@ public final class Frontend
 		touchX = x;
 		touchY = y;
 
-		try { Thread.sleep(FRAME_NANOS / 1_000_000L, (int)(FRAME_NANOS % 1_000_000L)); }
-		catch (InterruptedException e) { }
+		// The frame ends 1/60 s after the last one was due to end, not 1/60 s
+		// from now (chimera#730). The machine's clock moves on while this
+		// thread works, and while the game's threads and the synthesizer
+		// work: everything they run costs time (patch 0002). Sleeping a whole
+		// 1/60 s from here made every frame that much longer, a few
+		// milliseconds more the busier the machine, while the sound of a frame
+		// is always 1/60 s: the MIDI sequencer, which keeps time by the
+		// clock, played about a tenth too fast, and a game that times itself
+		// by the clock ran fast too. A frame that ran over by more than a
+		// whole frame does not sleep, and is not made up for after.
+		final long now = System.nanoTime();
+		if (frameDue == 0) { frameDue = now; }
+		frameDue += FRAME_NANOS;
+		if (frameDue < now) { frameDue = now; }
+		final long rest = frameDue - now;
+		if (rest > 0)
+		{
+			try { Thread.sleep(rest / 1_000_000L, (int)(rest % 1_000_000L)); }
+			catch (InterruptedException e) { }
+		}
 		newPicture = pictures != picturesBefore;
 
 		synchronized (Mobile.getPlatform().getLcdFrontbuffer())

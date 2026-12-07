@@ -40,7 +40,10 @@ design log, with what was decided, why, and what was measured.
 - `tests/run-frontend.sh` - the window test, with `frontend-run.lua`,
   `dump-controls.lua`, `settings-config.py` and
   `check-keybinds.py`.
-- `tests/midlet/` - the test MIDlet; `tests/make-project.py` writes a
+- `tests/midlet/` - the test MIDlet, and the tempo MIDlet (a MIDI file
+  whose tempo changes, played while the machine is busy); `tests/tempo.py`
+  measures the time between its notes in a run's sound;
+  `tests/make-project.py` writes a
   project, `tests/check-key-names.py` checks the default bindings,
   `tests/vid2png.py` turns a runner's picture into a PNG, `tests/state-diff.py`
   says where two of the core's savestates differ.
