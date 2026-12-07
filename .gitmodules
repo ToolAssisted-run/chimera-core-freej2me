@@ -9,3 +9,7 @@
 	path = extern/libffi
 	url = https://github.com/libffi/libffi.git
 	shallow = true
+[submodule "extern/generaluser-gs"]
+	path = extern/generaluser-gs
+	url = https://github.com/mrbumpy409/GeneralUser-GS.git
+	shallow = true

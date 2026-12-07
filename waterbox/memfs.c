@@ -232,6 +232,18 @@ int memfs_import(const char *host_name, const char *guest_path)
 	return add(np, 0, 0, buf, got) >= 0;
 }
 
+int memfs_link(const char *pack_path, const char *guest_path)
+{
+	char from[PATHMAX], np[PATHMAX];
+	if (!norm(pack_path, from) || !norm(guest_path, np))
+		return 0;
+	const int i = find(from);
+	if (i < 0 || g_files[i].is_dir || g_files[i].writable)
+		return 0;
+	add_parents(np);
+	return add(np, 0, 0, g_files[i].data, g_files[i].size) >= 0;
+}
+
 /* ---- descriptors ---- */
 
 static int handle(int fd)

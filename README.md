@@ -30,7 +30,8 @@ tests pass. Chimera's Core Manager lists it.
   Chinese.
 - Export Save Data gives the game's record stores as a zip, and a project
   can start from one.
-- RAM Watch and RAM Search read the Java heap (64 MB), where the game's
+- RAM Watch and RAM Search read the Java heap (128 MB with GeneralUser GS,
+  64 MB with Java's own sounds), where the game's
   objects and its classes' variables are. The collector moves objects now and
   then, so an address found holds its value until the next collection.
 - In Chimera's window, on Linux and on Windows, the test MIDlet ends in the
@@ -41,7 +42,8 @@ tests pass. Chimera's Core Manager lists it.
 
 A game: its `.jar`, with the `.jad` that came with it if there is one. A
 KDDI game is one `.kjx` file. Nothing else is needed: the Java VM, its
-fonts and the MIDI synthesizer's sounds are in the core. A project can also
+fonts and the sounds MIDI music is played with are in the core: GeneralUser
+GS, a soundfont by S. Christian Collins, and Java's own. A project can also
 start from saved data: the zip Export Save Data writes, and, if you want
 them, use a MIDI soundfont (`.sf2`) or a text font (`.ttf`) of your own,
 given as firmware.
@@ -57,9 +59,11 @@ given as firmware.
 - **Settings**: Screen Size (the 42 FreeJ2ME-Plus offers), Screen Rotation
   (0, 90, 180 or 270 degrees), Backlight Color, Font Size Offset (-4 to +4
   points), Phone Keys (which maker's key codes the keys send), Frame Limit
-  (2 to 80 pictures a second, or off), Sound, MIDI Synthesizers, Text
-  Encoding, FreeJ2ME-Plus's nine compatibility settings (Repaint on MIDP
-  Display setCurrent is on for a new project, as phones do it), the M3G (3D)
+  (2 to 80 pictures a second, or off), Sound (GeneralUser GS, Java's
+  built-in sounds, or off; a project made before GeneralUser GS came with
+  the core keeps Java's), MIDI Synthesizers, Text Encoding, FreeJ2ME-Plus's
+  nine compatibility settings (Repaint on MIDP Display setCurrent is on for
+  a new project, as phones do it), the M3G (3D)
   renderer's perspective correction and its quality, anti-aliasing,
   bilinear filtering, dithering and mipmapping, the DoJa API version, a MIDI
   soundfont of your own (an .sf2 file) and a text font of your own (a .ttf
@@ -77,4 +81,5 @@ is the design log: what was decided, why, and what was measured.
 This repository's own code is MIT, except the front end in `java/`, which is
 GPL-3.0-or-later like FreeJ2ME-Plus. FreeJ2ME-Plus is GPL-3.0-or-later;
 OpenJDK's HotSpot is GPL-2.0-only and its class library adds the Classpath
-Exception. The package carries every licence text. See [LICENSE](LICENSE).
+Exception. GeneralUser GS is under its author's licence, which allows its
+use in software. The package carries every licence text. See [LICENSE](LICENSE).

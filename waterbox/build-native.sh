@@ -23,7 +23,7 @@ rt="$root/build/rt"
 mkdir -p "$root/build/bin"
 gcc -O2 -Wall -g -I"$here/native-shim" -I"$mb/source/guest/include" -I"$mb/extern/jsmn" \
 	-I"$jb/support/modules_include/java.base" -I"$jb/support/modules_include/java.base/linux" \
-	-DCORE_HOME="\"$rt\"" -DCORE_CLASSPATH="\"$root/build/java/freej2me.jar:$root/build/java/frontend.jar\"" \
+	-DCORE_HOME="\"$rt\"" -DCORE_CLASSPATH="\"$root/build/java/freej2me.jar:$root/build/java/frontend.jar\"" -DCORE_GSJAR="\"$root/build/java/gs.jar\"" \
 	-o "$root/build/bin/run-native" "$here/run-native.c" "$here/core.c" "$here/driver.c" \
 	-L"$rt/lib/zero" -ljvm -lpthread -Wl,-rpath,"$rt/lib/zero"
 echo "built $root/build/bin/run-native"

@@ -1096,6 +1096,138 @@ City and Impossible Mission). The owner decided it on 2026-12-07.
   checks (27) and `check-core-texts.py` (126 keys) passed. Not tried: the
   games the user names, which are not here; aarch64, Windows and macOS.
 
+## 2026-12-07 - GeneralUser GS, the soundfont of a new project (user-decided, 2026-12-07, chimera#735)
+
+The same user asked for a better soundfont than the sounds Java's
+synthesizer makes for itself, naming GeneralUser GS. The owner decided to
+ship it as the default, if its licence allows, keeping "Use custom MIDI
+soundfont" for a user's own.
+
+- **The licence.** GeneralUser GS 2.0.3, by S. Christian Collins, licence
+  v2.0 (its documentation/LICENSE.txt): "You may use GeneralUser GS without
+  restriction for your own music creation, private or commercial ... Please
+  feel free to use it in your software projects, and to modify the
+  SoundFont bank or its packaging to suit your needs." That allows it in a
+  package. The licence also says the origin of some samples is not certain
+  (taken from free soundbanks on the web, none from commercial ones, no
+  complaint since 2000), and asks that a website not link directly to the
+  download files. The package carries the licence text
+  (package-licenses.json).
+- **Where it comes from.** The author's own repository,
+  github.com/mrbumpy409/GeneralUser-GS, which his web page names and which
+  he keeps "for automated packaging": a shallow submodule,
+  `extern/generaluser-gs`, at 684543d5 (2.0.3, documentation r6).
+  `build-java.sh` checks the file against `waterbox/generaluser-gs.sha256`
+  and puts it in the runtime at lib/soundfonts (not lib/audio, where Java's
+  synthesizer would take it for its own).
+- **How old projects keep Java's sounds.** A new setting would not do it:
+  a project made before does not have it, and Chimera gives the core the
+  package's default for a setting a project does not have (it composes the
+  defaults with the project's values), so an old project would have played
+  with GeneralUser GS. So the choice is a value of the Sound setting, which
+  every project made before recorded as "on": Sound is now "On, GeneralUser
+  GS sounds" (`generaluser`, the default), "On, Java's built-in sounds"
+  (`on`, the old value, unchanged) or "Off". "Use custom MIDI soundfont"
+  takes the place of either, as before.
+- **Made whole, it does not fit.** Java's synthesizer (Gervill) makes every
+  instrument of a soundfont when the soundfont is loaded, and FreeJ2ME loads
+  it into each of its 4 synthesizers. With GeneralUser GS that ran out of
+  memory in a Java heap of 64, 128, 192 and 256 MB, and in 384 MB with MIDI
+  Synthesizers 1; in 768 MB it kept about 550 MB, took about 50 s of the
+  machine's clock to load and 264 s of jaffanator01's time to run 300
+  frames (Java's own sounds: 6 s), and the host process used 1.8 GB. The
+  same is true of GeneralUser GS given as a project's own soundfont today.
+- **Made on first use (the owner's choice, 2026-12-07).** A machine whose
+  Sound is "generaluser" gets a jar of its own on its class path,
+  `gs.jar` (`java-gs/`), and Java's MIDI system is told to take its
+  synthesizers from it (`javax.sound.midi.Synthesizer`). Each is one of
+  Gervill's, wrapped: `loadAllInstruments` only takes note of the
+  soundfont, and every program change and note on its way in - through
+  the receiver the sequencer plays into, and through the channels FreeJ2ME
+  plays tones on - first makes the instrument Gervill will look for, by
+  the channel's bank and program, channel 10 for drums, with Gervill's own
+  fallbacks (an instrument of the soundfont first, else one already loaded,
+  Java's own). It is made on the thread that sends the note (the
+  sequencer's, the game's), not on the one that renders the sound. It all
+  runs on the machine's one clock, so an instrument is made at the same
+  point in every run, and it lives in the Java heap, which a savestate
+  carries. The heap is 128 MB with Sound "generaluser" (64 MB otherwise),
+  as the soundfont's samples, 31 MB, are in it. A project's own soundfont
+  is made on first use the same way when Sound is "generaluser", so a large
+  one fits; with Sound "on" it is made whole in 64 MB, as before.
+- **Why not in the class library.** It was first done there: a patch to
+  Gervill (SoftInstrument made its performers on first use, switched on
+  through Gervill's large mode). It worked, but it changed the machine of
+  Java's own sounds: Doom RPG with Sound "on" played other sound from frame
+  1375 of 1800 (the pictures and lag the same). Any change to the class
+  library's java.desktop module did that, an unused private method added
+  to SoftInstrument too; the JDK built again from scratch without a change
+  gave the same lib/modules byte for byte and the same run. Which Java code
+  costs more or less with another class library was not traced. So the
+  class library is left as it is, and so are the jars a machine with
+  Java's sounds has: `gs.jar` is a third jar, on the class path only with
+  Sound "generaluser". (`frontend.jar` gains nothing for the same reason.)
+- **Old projects are the machine of before.** The core of 07bf467 and this
+  one, Sound "on" and Repaint on MIDP Display setCurrent off (what a
+  project made before has): the test MIDlet for 600 frames with keys, a
+  tone and a beep, and Doom RPG for 1800 frames with its sound question
+  answered and its music, gave the same pictures, sound and lag at every
+  report; only the Java heap's digest differs (addresses of the core's own
+  memory, as in earlier sections).
+- **Measured** on jaffanator01 (busy with other jobs), the test MIDlet
+  unless said:
+
+  | | Java's own sounds | GeneralUser GS |
+  |---|---|---|
+  | the first frame, from the start of the process | 5.4 s | 8.9 s |
+  | the Java heap | 64 MB | 128 MB |
+  | the heap in use after loading and a tune (natively, GC log) | - | about 46 MB |
+  | a savestate after 600 frames | 31 MB | 63 MB |
+  | the host process, 600 frames | 368 MB | 581 MB |
+  | the tune heard from frame | 3 | 7 |
+
+  Doom RPG with GeneralUser GS for 1980 frames: a savestate of 60 MB. The
+  tune starts 4 frames later as its instrument is made when its first note
+  comes. The tempo MIDlet plays its notes 0.50 and 0.30 s apart with
+  GeneralUser GS too.
+- **The package** grows from 35,095,322 bytes to 64,339,224 bytes: the soundfont
+  is 32.3 MB, 29.2 MB compressed, in the core's pack, out of every
+  savestate (the samples Java reads from it are in the heap).
+- **Tests.** New: `package:sound` (the three values, the default, their
+  labels, and the soundfont in the runtime is the one
+  `generaluser-gs.sha256` names); `j2me:generaluser` (left at its default,
+  the tune plays with GeneralUser GS, another sound than with "on", no
+  silent frame once it starts, the same saved and loaded around every
+  frame); `states:generaluser` (the tempo MIDlet's second tune, Num 3 at
+  frame 200, plays an organ and drums the first never used; saved at
+  frame 150, before they are made, and loaded into a new host, and saved
+  and loaded around every frame, the run is the straight run, its sound
+  included); `j2me:large-soundfont` (GeneralUser GS as a project's own
+  soundfont plays). Extended: `j2me:tempo` also with Java's own sounds,
+  `engine:old-project` also records Sound "on". Changed: `memory:heap`
+  finds the 128 MB heap of the default; `j2me:lag` asks for at least 224
+  lag frames at Frame Limit 15 (224 measured: 75 pictures and one at the
+  start). Broken on purpose, each failed: `package:sound` given another
+  sha256; `j2me:generaluser` with the default run given Java's sounds;
+  `states:generaluser` with the run moved to a new host pressing Num 3 a
+  frame later ("differs from report 200"); `j2me:large-soundfont` with
+  Sound "on" (OutOfMemoryError, no report); the new `j2me:tempo` run on
+  the core before 2026-12-07 (0.45 and 0.27 s); `engine:old-project` with
+  a Sound value the core does not take (refused). Nothing in a machine
+  with Java's sounds keeps an instrument outside the Java heap, so
+  `states:generaluser` could not be broken by a change that loses one.
+- **Tested** on these files before the commit, with the package in a
+  Chimera checkout and the five commercial games: the test script passed
+  76 of 77; `source:patched` failed as the new submodule's pin was not
+  committed yet (it compares the submodules with the committed pins; run
+  after the commit, it passed). The window test passed 3 of 3 (Doom RPG
+  included, now with GeneralUser GS), Chimera's package checks and
+  `check-core-texts.py` (129 keys) passed. Not tried: aarch64 (CI's arm64
+  job is the check), Windows and macOS; a game whose music changes
+  instruments often (the cost of each first use was measured only in the
+  test MIDlets and Doom RPG); a soundfont other than GeneralUser GS made on
+  first use.
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none

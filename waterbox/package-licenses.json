@@ -2,11 +2,11 @@
  "package": "freej2me",
  "effectiveTerms": "GPL-3.0-or-later (FreeJ2ME-Plus) running on GPL-2.0-only (OpenJDK's HotSpot), with permissive and LGPL parts",
  "commercialUse": "allowed",
- "note": "The core is a Java VM - OpenJDK 21's HotSpot built as Zero, its interpreter-only form, with the class library - running FreeJ2ME-Plus and this repository's front end. HotSpot is under the GNU General Public License version 2 only; the class library adds the Classpath Exception. FreeJ2ME-Plus is under the GNU General Public License version 3 or later and carries ObjectWeb ASM (BSD) and JLayer (LGPL). The C program around the VM is this repository's (MIT) and only calls into Java, as the java launcher does; the front end in java/ is under the GPL version 3 or later, like FreeJ2ME-Plus. The package carries every licence text and is built from public sources only; it contains no game of anyone's.",
+ "note": "The core is a Java VM - OpenJDK 21's HotSpot built as Zero, its interpreter-only form, with the class library - running FreeJ2ME-Plus and this repository's front end. HotSpot is under the GNU General Public License version 2 only; the class library adds the Classpath Exception. FreeJ2ME-Plus is under the GNU General Public License version 3 or later and carries ObjectWeb ASM (BSD) and JLayer (LGPL). The C program around the VM is this repository's (MIT) and only calls into Java, as the java launcher does; the front end in java/ is under the GPL version 3 or later, like FreeJ2ME-Plus. The MIDI music of a new project is played with GeneralUser GS, S. Christian Collins's soundfont, under its own licence, which allows its use in software projects. The package carries every licence text and is built from public sources only; it contains no game of anyone's.",
  "components": [
   {
    "name": "chimera-core-freej2me (integration)",
-   "license": "MIT, and GPL-3.0-or-later for java/",
+   "license": "MIT, and GPL-3.0-or-later for java/ and java-gs/",
    "url": "https://github.com/ToolAssisted-run/chimera-core-freej2me",
    "commit": "{selfCommit}",
    "file": "LICENSE",
@@ -179,6 +179,14 @@
    "commit": "{submodule:extern/libffi}",
    "file": "extern/libffi/LICENSE",
    "sourceUrl": "https://github.com/libffi/libffi/archive/{commit}.tar.gz"
+  },
+  {
+   "name": "GeneralUser GS 2.0.3 (soundfont)",
+   "license": "GeneralUser GS License v2.0 (free use, in software projects too)",
+   "url": "https://www.schristiancollins.com/generaluser",
+   "commit": "{submodule:extern/generaluser-gs}",
+   "file": "extern/generaluser-gs/documentation/LICENSE.txt",
+   "sourceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/archive/{commit}.tar.gz"
   },
   {
    "name": "DejaVu fonts 2.37",

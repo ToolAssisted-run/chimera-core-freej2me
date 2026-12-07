@@ -16,13 +16,19 @@ design log, with what was decided, why, and what was measured.
 
 - `extern/jdk21u` - OpenJDK 21 (jdk21u, tag jdk-21.0.12.1-ga), a shallow
   submodule. `extern/freej2me-plus` - FreeJ2ME-Plus. `extern/libffi` -
-  libffi 3.4.6, which Zero calls native code through. None is edited in
+  libffi 3.4.6, which Zero calls native code through.
+  `extern/generaluser-gs` - GeneralUser GS 2.0.3, the soundfont a new
+  project's MIDI music is played with (shallow). None is edited in
   place: a change is a numbered patch in `patches/<submodule>/`, laid over
   the submodule by `waterbox/apply-patches.sh` and written by
   `waterbox/make-patches.sh` (its list says which file is in which patch).
   Every change to OpenJDK is inside `#ifdef CHIMERA_CORE`.
 - `java/` - the front end FreeJ2ME runs under (`chimera/Frontend.java`) and
   the machine's sound mixer (`chimera/sound/`). GPL-3.0-or-later.
+- `java-gs/` - the synthesizers of a machine whose Sound is "generaluser":
+  Java's own, wrapped so that a soundfont's instruments are made the first
+  time a note asks for them (`gs.jar`, on the class path only then).
+  GPL-3.0-or-later.
 - `waterbox/core.c` - the functions Chimera calls: reads the project,
   starts the VM, turns the controls into FreeJ2ME's keys, hands back the
   picture and the sound. `driver.c` runs the VM on a thread of its own, a

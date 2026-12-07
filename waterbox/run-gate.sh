@@ -108,16 +108,16 @@ fi
 
 # ------------------------------------------------- the source and the package
 pins=1
-for sub in jdk21u freej2me-plus libffi; do
+for sub in jdk21u freej2me-plus libffi generaluser-gs; do
 	[ "$(git -C "$root" rev-parse "HEAD:extern/$sub" 2>/dev/null)" = "$(git -C "$root/extern/$sub" rev-parse HEAD 2>/dev/null)" ] || pins=0
 done
 patches="$(ls "$root"/patches/*/*.patch 2> /dev/null | wc -l)"
-check "source:patched" "the three submodules are at their pinned commits, with the $patches patches of patches/" \
+check "source:patched" "the four submodules are at their pinned commits, with the $patches patches of patches/" \
 	sh -c "sh '$here/apply-patches.sh' > '$work/patches.log' 2>&1 && [ $pins = 1 ]"
 
 stale=""
 for src in "$here"/core.c "$here"/driver.c "$here"/driver.h "$here"/guest-shims.c "$here"/memfs.c "$here"/memfs.h "$here"/heap.cpp "$here"/pack.S \
-	"$root"/patches/*/*.patch $(find "$root/java" -name '*.java'); do
+	"$root"/patches/*/*.patch $(find "$root/java" "$root/java-gs" -name '*.java'); do
 	[ -e "$src" ] || continue
 	[ "$core" -nt "$src" ] || stale="$stale $(basename "$src")"
 done
@@ -246,12 +246,17 @@ tempo="$root/build/tests/midlet/test-tempo.jar"
 folder tempo '{}' "$tempo"
 box tempobusy tempo --frames 1200 --report 600 --aud-out "$work/tempobusy.raw"
 box tempoidle tempo --frames 1200 --report 600 --press "$(index t 'Num 1')":0:5 --aud-out "$work/tempoidle.raw"
+# and with Java's own sounds (Sound "on", chimera#735; the two above are
+# GeneralUser GS's)
+folder tempojava '{"sound":"on"}' "$tempo"
+box tempojava tempojava --frames 1200 --report 600 --aud-out "$work/tempojava.raw"
 tb="$(python3 "$root/tests/tempo.py" "$work/tempobusy.raw" 2 2> /dev/null | tail -1)"
 ti="$(python3 "$root/tests/tempo.py" "$work/tempoidle.raw" 2 2> /dev/null | tail -1)"
+tj="$(python3 "$root/tests/tempo.py" "$work/tempojava.raw" 2 2> /dev/null | tail -1)"
 # "slow N GAP fast N GAP": at least 5 gaps of each, 0.5 and 0.3 s within 15 ms
 in_time() { echo "$1" | awk '$1 == "slow" && $2 >= 5 && $5 >= 5 && $3 > 0.485 && $3 < 0.515 && $6 > 0.285 && $6 < 0.315 { ok = 1 } END { exit !ok }'; }
-check "j2me:tempo" "a MIDI file with a tempo change plays in time: notes 0.5 and 0.3 s apart are, in the sound, busy: $tb; idle: $ti (gaps in seconds)" \
-	cond 'in_time "$tb" && in_time "$ti"'
+check "j2me:tempo" "a MIDI file with a tempo change plays in time: notes 0.5 and 0.3 s apart are, in the sound, busy: $tb; idle: $ti; busy with Java's own sounds: $tj (gaps in seconds)" \
+	cond 'in_time "$tb" && in_time "$ti" && in_time "$tj"'
 
 # Repaint on MIDP Display setCurrent (chimera#735): on for a new project.
 # The tempo MIDlet never asks to be painted; FreeJ2ME paints it when it is
@@ -264,7 +269,7 @@ o = (288 * w + 208) * 4
 print("yes" if (px[o + 2], px[o + 1], px[o]) == (255, 0, 0) else "no")
 PY
 }
-folder rpoff '{"compatRepaintOnSetCurrent":false}' "$tempo"
+folder rpoff '{"compatRepaintOnSetCurrent":false,"sound":"on"}' "$tempo"
 box rpdef tempo --frames 60 --report 60 --vid-out "$work/rpdef.raw"
 box rpoff rpoff --frames 60 --report 60 --vid-out "$work/rpoff.raw"
 check "j2me:repaint" "Repaint on MIDP Display setCurrent is on when the settings leave it out (the MIDlet was painted: $(red "$work/rpdef.raw")) and off when they say false, as every project made before does ($(red "$work/rpoff.raw"))" \
@@ -386,15 +391,16 @@ check "j2me:big5" "Text Encoding Big5 starts the MIDlet (FreeJ2ME took only thre
 # the clock, and the synthesizer's work counts on it) that is about 15 to
 # 20 pictures a second, which come in bursts: in each second, half the
 # frames or more have none (measured; why was not traced). A lower frame
-# limit gives fewer: at 15 there are at most 75 pictures in 300 frames, so
-# at least 225 lag frames. lag <file>: the lag frames at the last report.
+# limit gives fewer: at 15 there are 75 pictures in 300 frames and one at
+# the start, so at least 224 lag frames. lag <file>: the lag frames at the
+# last report.
 lag() { stream "$1" | tail -1 | awk '{print $NF}'; }
 folder f15 '{"fpsLimit":"15"}' "$midlet"
 folder f2 '{"fpsLimit":"2"}' "$midlet"
 box f15 f15 --frames 300 --report 30
 box f2 f2 --frames 300 --report 30
 check "j2me:lag" "a frame with no new picture is lag: in 300 frames, $(lag "$work/idle.out") at Frame Limit 60 (the MIDlet draws about 15 to 20 pictures a second), $(lag "$work/f15.out") at 15, $(lag "$work/f2.out") at 2" \
-	cond '[ "$(lag "$work/idle.out")" -ge 100 ] && [ "$(lag "$work/idle.out")" -le 250 ] && [ "$(lag "$work/f15.out")" -ge 225 ] && [ "$(lag "$work/f15.out")" -le 250 ] && [ "$(lag "$work/f2.out")" -ge 280 ] && [ "$(lag "$work/f2.out")" -lt 300 ]'
+	cond '[ "$(lag "$work/idle.out")" -ge 100 ] && [ "$(lag "$work/idle.out")" -le 250 ] && [ "$(lag "$work/f15.out")" -ge 224 ] && [ "$(lag "$work/f15.out")" -le 250 ] && [ "$(lag "$work/f2.out")" -ge 280 ] && [ "$(lag "$work/f2.out")" -lt 300 ]'
 
 # the settings FreeJ2ME writes into its own settings file (natively, where
 # the files are the work folder's): the project's values, under FreeJ2ME's
@@ -422,6 +428,16 @@ else
 	report "settings:repaint-default" SKIP "build/bin/run-native is not built (waterbox/build-native.sh)"
 fi
 
+# the frames with sound in them, and the silent ones after the first
+gaps() { python3 - "$1" <<'PY'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+s = struct.unpack("<%dh" % (len(d) // 2), d)
+peaks = [max(abs(v) for v in s[f * 1470:(f + 1) * 1470]) for f in range(len(s) // 1470)]
+first = next((i for i, v in enumerate(peaks) if v), len(peaks))
+print(sum(1 for v in peaks if v), sum(1 for v in peaks[first:] if not v))
+PY
+}
 # the soundfont: a copy of the sounds Java comes with here, at half the
 # volume, so the tune is the same notes and another sound
 sf2="$root/build/soundbank/soundbank-emg.sf2"
@@ -444,23 +460,38 @@ open(sys.argv[2], "wb").write(d)
 PY
 	box sf sf --frames 300 --report 30 --state-hash --aud-out "$work/sf.raw"
 	box sfrr sf --frames 300 --report 30 --state-hash --rerecord
-	box sfdef t --frames 300 --report 300 --aud-out "$work/sfdef.raw"
-	# the frames with sound in them, and the silent ones after the first
-	gaps() { python3 - "$1" <<'PY'
-import struct, sys
-d = open(sys.argv[1], "rb").read()
-s = struct.unpack("<%dh" % (len(d) // 2), d)
-peaks = [max(abs(v) for v in s[f * 1470:(f + 1) * 1470]) for f in range(len(s) // 1470)]
-first = next((i for i, v in enumerate(peaks) if v), len(peaks))
-print(sum(1 for v in peaks if v), sum(1 for v in peaks[first:] if not v))
-PY
-}
+	folder java '{"sound":"on"}' "$midlet"
+	box sfdef java --frames 300 --report 300 --aud-out "$work/sfdef.raw"
 	sfg="$(gaps "$work/sf.raw")"; defg="$(gaps "$work/sfdef.raw")"
 	check "j2me:soundfont" "with Use custom MIDI soundfont, the tune plays with the project's soundfont: another sound than Java's own, $(echo "$sfg" | awk '{print $1}') of 300 frames with sound and $(echo "$sfg" | awk '{print $2}') silent once it started (Java's own: $(echo "$defg" | awk '{print $1}') and $(echo "$defg" | awk '{print $2}')), and saved and loaded around every frame it is the straight run" \
 		cond '[ "$(echo "$sfg" | awk "{print \$2}")" = 0 ] && [ "$(echo "$sfg" | awk "{print \$1}")" -ge 250 ] && ! cmp -s "$work/sf.raw" "$work/sfdef.raw" && same "$work/sf.out" "$work/sfrr.out"'
 else
 	report "j2me:soundfont" SKIP "build/soundbank/soundbank-emg.sf2 is not built (waterbox/build-java.sh)"
 fi
+
+# ------------------------------------------------- GeneralUser GS (chimera#735)
+# Sound is "generaluser" for a new project: the MIDI music is played with
+# GeneralUser GS, which the package carries. "on", Java's own sounds, is the
+# value every project made before recorded, and stays one of the values.
+check "package:sound" "Sound offers $(python3 -c 'import json, sys; d = next(s for s in json.load(open(sys.argv[1]))["settings"] if s["name"] == "sound"); print(", ".join(d["options"]), "- default", d["default"])' "$here/waterbox.config"), each with its label, and the runtime has GeneralUser GS 2.0.3" \
+	python3 - "$here/waterbox.config" "$root/build/rt/lib/soundfonts/GeneralUser-GS.sf2" "$here/generaluser-gs.sha256" <<'PY'
+import hashlib, json, sys
+d = next(s for s in json.load(open(sys.argv[1]))["settings"] if s["name"] == "sound")
+want = open(sys.argv[3]).read().split()[0]
+have = hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
+sys.exit(0 if d["options"] == ["generaluser", "on", "off"] and d["default"] == "generaluser"
+         and sorted(d.get("optionLabels", {})) == sorted(d["options"]) and have == want else 1)
+PY
+# the default: the tune plays with GeneralUser GS, another sound than
+# Java's own, with no silent frame once it starts, and the same saved and
+# loaded around every frame
+box gs t --frames 300 --report 30 --state-hash --aud-out "$work/gs.raw"
+box gsrr t --frames 300 --report 30 --state-hash --rerecord
+folder java '{"sound":"on"}' "$midlet"
+box gsjava java --frames 300 --report 30 --aud-out "$work/gsjava.raw"
+gsg="$(gaps "$work/gs.raw")"
+check "j2me:generaluser" "Sound left at its default plays the tune with GeneralUser GS: another sound than Java's own (Sound \"on\"), $(echo "$gsg" | awk '{print $1}') of 300 frames with sound and $(echo "$gsg" | awk '{print $2}') silent once it started, and saved and loaded around every frame it is the straight run" \
+	cond '[ "$(echo "$gsg" | awk "{print \$2}")" = 0 ] && [ "$(echo "$gsg" | awk "{print \$1}")" -ge 250 ] && ! cmp -s "$work/gs.raw" "$work/gsjava.raw" && same "$work/gs.out" "$work/gsrr.out"'
 
 # ------------------------------------------------- MIDP FG/BG, the backlight, the text font and M3G (chimera#721)
 # MIDP FG/BG is FreeJ2ME-Plus's "Move App to BG/FG": a press sends the game
@@ -721,6 +752,35 @@ states_leg m3g-dithering "With the 3D scene and M3G Dithering Force-Enabled" '{"
 states_leg m3g-mipmap "With the 3D scene and M3G Mipmapping Force-Nearest" '{"m3gMipmapping":"nearest"}' - --press "$num3":30:1
 states_leg fg-bg "With MIDP FG/BG held from frame 140 to 159 (across the new host at 150) and pressed again at 200" '{}' - --press "$fgbg":140:20 --press "$fgbg":200:1
 
+# An instrument of GeneralUser GS is made the first time a note asks for
+# it (java-gs/, gs.jar), at a point the machine's clock decides, and lives
+# in the Java heap, so a savestate carries it. The tempo MIDlet's second
+# tune (Num 3 at frame 200) plays an organ and drums the first tune never
+# used: saved at frame 150, before they were made, and loaded into a new
+# host, and saved and loaded around every frame, the run is the straight
+# run - its sound included.
+folder gsst '{}' "$tempo"
+gsst_play="--frames 300 --report 10 --press $(index t 'Num 3'):200:1"
+# shellcheck disable=SC2086
+box gsst gsst $gsst_play --state-hash --aud-out "$work/gsst.raw"
+# shellcheck disable=SC2086
+box gsst-rr gsst $gsst_play --state-hash --rerecord
+# shellcheck disable=SC2086
+box gsst-ss gsst $gsst_play --state-hash --session
+# shellcheck disable=SC2086
+box gsst-one gsst --frames 300 --report 10 --aud-out "$work/gsst-one.raw"
+gs_rr="$(why "$work/gsst.out" "$work/gsst-rr.out")"; gs_ss="$(why "$work/gsst.out" "$work/gsst-ss.out")"
+check "states:generaluser" "GeneralUser GS's instruments made on first use: the second tune from frame 200 (another sound than without it: $(cmp -s "$work/gsst.raw" "$work/gsst-one.raw" && echo no || echo yes)) is the straight run's saved at frame 150 and loaded into a new host: ${gs_ss:-the same}; saved and loaded around every frame: ${gs_rr:-the same}" \
+	cond '[ "$(lines "$work/gsst.out")" = 30 ] && [ -z "$gs_rr" ] && [ -z "$gs_ss" ] && ! cmp -s "$work/gsst.raw" "$work/gsst-one.raw"'
+# GeneralUser GS as a project's own soundfont: with Sound "generaluser" it
+# is made an instrument at a time too, and fits. (With Sound "on" a
+# soundfont is made whole, as before, in 64 MB: GeneralUser GS does not fit.)
+folder gscust '{"customSoundfont":true}' "$midlet"
+cp "$root/extern/generaluser-gs/GeneralUser-GS.sf2" "$work/gscust/soundfont.sf2" 2> /dev/null
+box gscust gscust --frames 300 --report 30
+check "j2me:large-soundfont" "GeneralUser GS given as the project's own soundfont starts and plays: $(lines "$work/gscust.out") reports, $(sounds "$work/gscust.out") different sounds in them" \
+	cond '[ "$(lines "$work/gscust.out")" = 10 ] && [ "$(sounds "$work/gscust.out")" -ge 8 ]'
+
 # all of them at once, with MIDP FG/BG held across frame 150 (where the
 # session run moves to a new host): the same machine through savestates
 folder all '{"backlightColor":"Orange","fontSizeOffset":"3","customTextFont":true,"m3gAntiAliasing":"on","m3gBilinearFiltering":"on","m3gDithering":"on","m3gMipmapping":"nearest"}' "$midlet"
@@ -796,7 +856,8 @@ check "save:clean-name" "a MIDlet named 'Test/Two?' keeps its record store under
 	cond '[ "$(cd "$work/nmsaved" && find rms/Test_Two_ -type f | wc -l)" -ge 2 ] && diff -r "$work/nmsaved" "$work/nmagain" > /dev/null && diff -r "$work/nmsaved" "$work/nmagain2" > /dev/null && ! same_seen "$work/ldnm.out" "$work/nmno.out" && same_seen "$work/ldnm.out" "$work/ldnmold.out"'
 
 # RAM Search's way: the square's x is 100 before Right is held and the same
-# number after it is let go; exactly one place in the heap is
+# number after it is let go; exactly one place in the heap is (128 MB with
+# Sound "generaluser", the default since chimera#735; 64 MB with "on")
 for n in 50 95 120; do
 	box heap$n t --frames $n --report $n --press "$right":60:30 --dump-domain "Java Heap" "$work/heap$n.bin"
 done
@@ -810,7 +871,7 @@ print("%d %d %s" % (len(a), len(hits), B[hits[0]] if len(hits) == 1 else "-"))
 PY
 )"
 check "memory:heap" "the Java Heap memory domain ($(echo "$found" | awk '{print $1}') bytes) holds the square's x: $(echo "$found" | awk '{print $2}') place(s) went from 100 to $(echo "$found" | awk '{print $3}') and stayed" \
-	cond '[ "$(echo "$found" | awk "{print \$1}")" = 67108864 ] && [ "$(echo "$found" | awk "{print \$2}")" = 1 ]'
+	cond '[ "$(echo "$found" | awk "{print \$1}")" = 134217728 ] && [ "$(echo "$found" | awk "{print \$2}")" = 1 ]'
 box look10 t --frames 300 --report 10
 check "memory:looking" "reading the memory three times as often (every 10 frames, not 30) leaves the machine as it was: the reports at frames 30, 60 ... are the same" \
 	cond '[ "$(stream "$work/look10.out" | awk "\$2 % 30 == 0")" = "$(stream "$work/idle.out")" ]'
@@ -1083,7 +1144,7 @@ PY
 	mkdir -p "$work/projrp"
 	cp "$tempo" "$work/projrp/"
 	"$runwbx" "$core" "$work/tempo" --frames 1 --list-panel > "$work/tempo-panel.out" 2> /dev/null
-	python3 "$root/tests/make-project.py" "$package" "$work/projrp/old.chimeraProject" 70 compatRepaintOnSetCurrent=false \
+	python3 "$root/tests/make-project.py" "$package" "$work/projrp/old.chimeraProject" 70 compatRepaintOnSetCurrent=false sound=on \
 		panel="$work/tempo-panel.out" -- game="$work/projrp/$(basename "$tempo")" > /dev/null
 	python3 "$root/tests/make-project.py" "$package" "$work/projrp/new.chimeraProject" 70 \
 		panel="$work/tempo-panel.out" -- game="$work/projrp/$(basename "$tempo")" > /dev/null

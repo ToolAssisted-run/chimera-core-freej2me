@@ -10,6 +10,9 @@
 int memfs_mount_image(const unsigned char *image, size_t size);
 /* a copy of a file the host mounted, read-only at guest_path; 1 on success */
 int memfs_import(const char *host_name, const char *guest_path);
+/* a file of the pack, read-only at guest_path too: the same bytes, nothing
+ * copied; 1 on success */
+int memfs_link(const char *pack_path, const char *guest_path);
 /* see memfs.c */
 const void *memfs_map(int fd, size_t len, off_t off, int writable);
 int memfs_is_image(const void *addr);

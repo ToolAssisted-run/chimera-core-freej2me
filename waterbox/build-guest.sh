@@ -101,7 +101,7 @@ cp -R "$rt/conf" "$p/jdk/"
 cp "$rt/release" "$p/jdk/"
 (cd "$rt/lib" && find . -type f ! -name '*.so' ! -path './zero/*' ! -name jexec ! -name jspawnhelper ! -name jrt-fs.jar ! -name jvm.cfg | sort) |
 	while read -r f; do mkdir -p "$p/jdk/lib/$(dirname "$f")"; cp "$rt/lib/$f" "$p/jdk/lib/$f"; done
-cp "$root/build/java/freej2me.jar" "$root/build/java/frontend.jar" "$p/chimera/"
+cp "$root/build/java/freej2me.jar" "$root/build/java/frontend.jar" "$root/build/java/gs.jar" "$p/chimera/"
 python3 "$here/make-pack.py" "$g/core.pack" "$p=/"
 
 # the table dlsym answers from: every function the JDK's native libraries define

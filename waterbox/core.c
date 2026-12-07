@@ -40,6 +40,7 @@ __attribute__((visibility("default"))) __attribute__((used)) const uint32_t __wb
 extern const unsigned char chimera_pack[], chimera_pack_end[];
 #define CORE_HOME "/jdk"
 #define CORE_CLASSPATH "/chimera/freej2me.jar:/chimera/frontend.jar"
+#define CORE_GSJAR "/chimera/gs.jar"
 #endif
 /* the native runner names its own (run-native.c's build) */
 #ifndef CORE_HOME
@@ -100,6 +101,9 @@ static int16_t g_silence[DRIVER_AUDIO_FRAMES * 2];
 
 /* the memory domain (below) */
 static void find_heap(void);
+
+/* the Java heap with Sound "generaluser" (64 MB otherwise, driver.c) */
+#define SOUNDFONT_HEAP "128m"
 
 /* ---- the settings ------------------------------------------------------- */
 static void setting(const char *name, const char *otherwise, char *out, int size)
@@ -224,11 +228,14 @@ ECL_EXPORT int Init(void)
 	}
 
 	/* the settings, as FreeJ2ME's own */
-	char size[32], phone[32], fps[16], sound[8], synths[8], encoding[16], persp[16], quality[16], doja[16];
+	char size[32], phone[32], fps[16], sound[16], synths[8], encoding[16], persp[16], quality[16], doja[16];
 	setting("screenSize", "240x320", size, sizeof size);
 	setting("phone", "Standard", phone, sizeof phone);
 	setting("fpsLimit", "60", fps, sizeof fps);
-	setting("sound", "on", sound, sizeof sound);
+	/* chimera#735: "generaluser" plays MIDI music with GeneralUser GS, which
+	 * the package carries, and is a new project's; "on", Java's own sounds,
+	 * is what every project made before it recorded, and keeps */
+	setting("sound", "generaluser", sound, sizeof sound);
 	setting("midiSynths", "4", synths, sizeof synths);
 	setting("textEncoding", "auto", encoding, sizeof encoding);
 	setting("m3gPerspectiveCorrection", "app", persp, sizeof persp);
@@ -262,7 +269,8 @@ ECL_EXPORT int Init(void)
 	static const char *const kOffsets[] = { "-4", "-3", "-2", "-1", "0", "1", "2", "3", "4", NULL };
 	static const char *const kModes[] = { "off", "app", "on", NULL };
 	static const char *const kMipmaps[] = { "off", "app", "nearest", "linear", NULL };
-	if (!one_of("backlightColor", backlight, kBacklights) || !one_of("fontSizeOffset", fontOffset, kOffsets)
+	static const char *const kSounds[] = { "generaluser", "on", "off", NULL };
+	if (!one_of("sound", sound, kSounds) || !one_of("backlightColor", backlight, kBacklights) || !one_of("fontSizeOffset", fontOffset, kOffsets)
 		|| !one_of("m3gAntiAliasing", m3gAA, kModes) || !one_of("m3gBilinearFiltering", m3gBilinear, kModes)
 		|| !one_of("m3gDithering", m3gDither, kModes) || !one_of("m3gMipmapping", m3gMipmap, kMipmaps))
 		return 0;
@@ -287,6 +295,37 @@ ECL_EXPORT int Init(void)
 			snprintf(g_loadError, sizeof g_loadError, "error.soundfont_missing");
 			return 0;
 		}
+	}
+	/* GeneralUser GS (chimera#735): where FreeJ2ME looks for a soundfont, as
+	 * the project's own would be; the pack's bytes, nothing copied. A custom
+	 * soundfont takes its place. */
+	const int generaluser = !strcmp(sound, "generaluser") && !soundfont;
+	if (generaluser) {
+		mkdir("freej2me_system", 0755);
+		mkdir("freej2me_system/customMIDI", 0755);
+#ifdef CHIMERA_GUEST
+		if (!memfs_link(CORE_HOME "/lib/soundfonts/GeneralUser-GS.sf2", "/freej2me_system/customMIDI/GeneralUser-GS.sf2")) {
+#else
+		if (!copy_file(CORE_HOME "/lib/soundfonts/GeneralUser-GS.sf2", "freej2me_system/customMIDI/GeneralUser-GS.sf2")) {
+#endif
+			snprintf(g_loadError, sizeof g_loadError, "error.core_files_damaged");
+			return 0;
+		}
+	}
+	/* Sound "generaluser" (chimera#735), with GeneralUser GS or a custom
+	 * soundfont: the synthesizers are Java's, wrapped so that a soundfont's
+	 * instruments are made the first time a note asks for them, not all of
+	 * them when it is loaded (gs.jar, java-gs/), and the Java heap is
+	 * larger, as the soundfont's samples are in it. Sound "on", what every
+	 * project made before has, is the machine of before: Java's own sounds,
+	 * or a custom soundfont made whole, in 64 MB, with the same jars - a
+	 * change to the class path or the class library changes that machine. */
+	const int lazy = !strcmp(sound, "generaluser");
+	if (lazy) {
+		driver_add_option("-Xms" SOUNDFONT_HEAP);
+		driver_add_option("-Xmx" SOUNDFONT_HEAP);
+		driver_add_option("-Djavax.sound.midi.Synthesizer=chimera.gs.LazySynthesizerProvider");
+		driver_add_option("--add-exports=java.desktop/com.sun.media.sound=ALL-UNNAMED");
 	}
 	/* the text font (chimera#721): the firmware, where FreeJ2ME looks for
 	 * one, the first .ttf in freej2me_system/customFont. The driver has
@@ -355,12 +394,12 @@ ECL_EXPORT int Init(void)
 	snprintf(fj[nfj++], sizeof fj[0], "scrheight=%d", height);
 	snprintf(fj[nfj++], sizeof fj[0], "phone=%s", phone);
 	snprintf(fj[nfj++], sizeof fj[0], "fps=%s", strcmp(fps, "off") ? fps : "0");
-	snprintf(fj[nfj++], sizeof fj[0], "sys.sound=%s", sound);
+	snprintf(fj[nfj++], sizeof fj[0], "sys.sound=%s", strcmp(sound, "off") ? "on" : "off");
 	snprintf(fj[nfj++], sizeof fj[0], "sys.numsynths=%s", synths);
 	snprintf(fj[nfj++], sizeof fj[0], "m3gperspcorrmode=%s", persp);
 	snprintf(fj[nfj++], sizeof fj[0], "m3gperspcorrsubfactor=%s", quality);
 	snprintf(fj[nfj++], sizeof fj[0], "dojaversion=%s", doja);
-	snprintf(fj[nfj++], sizeof fj[0], "sys.soundfont=%s", soundfont ? "Custom" : "Default");
+	snprintf(fj[nfj++], sizeof fj[0], "sys.soundfont=%s", soundfont || generaluser ? "Custom" : "Default");
 	for (int i = 0; i < NCOMPAT; i++)
 		snprintf(fj[nfj++], sizeof fj[0], "%s=%s", compat[i].fj, wbx_setting_bool(compat[i].ours, compat[i].dflt) ? "on" : "off");
 	/* chimera#721's settings are handed to FreeJ2ME only when they are not
@@ -392,7 +431,7 @@ ECL_EXPORT int Init(void)
 	 * out the same whatever the rotation */
 	g_rotated = alloc_invisible(MAX_PIXELS * sizeof(uint32_t));
 	driver_set_video_buffer(g_picture, MAX_PIXELS);
-	if (!driver_start(CORE_CLASSPATH, game, width, height, fjs, nfj)) {
+	if (!driver_start(lazy ? CORE_CLASSPATH ":" CORE_GSJAR : CORE_CLASSPATH, game, width, height, fjs, nfj)) {
 		snprintf(g_loadError, sizeof g_loadError, "%s", driver_error());
 		return 0;
 	}

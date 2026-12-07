@@ -46,7 +46,10 @@ core is built on an aarch64 machine (CI uses ubuntu-24.04-arm).
 git submodule update --init
 ```
 
-OpenJDK (`extern/jdk21u`) is a shallow submodule: about 150 MB. A change to
+OpenJDK (`extern/jdk21u`) is a shallow submodule: about 150 MB.
+GeneralUser GS (`extern/generaluser-gs`, the author's own repository) is
+another, about 60 MB to fetch; `build-java.sh` checks its soundfont against
+`waterbox/generaluser-gs.sha256`. A change to
 any submodule is a numbered patch in `patches/<submodule>/`;
 `waterbox/apply-patches.sh` lays them over the submodules (the build runs
 it; it does nothing to a tree that has them). To make a patch, edit the
@@ -61,11 +64,13 @@ if it is new, and run that script.
    says how each file is compiled.
 2. **The Java half** (`waterbox/build-java.sh`): FreeJ2ME-Plus and the
    front end compiled with the boot JDK's javac (`--release 8`, as
-   FreeJ2ME-Plus is) into `build/java/*.jar`, and the runtime in `build/rt`:
+   FreeJ2ME-Plus is) into `build/java/*.jar` (and `java-gs/`, for Java 21,
+   into `build/java/gs.jar`), and the runtime in `build/rt`:
    OpenJDK's modules java.base, java.desktop, java.prefs and jdk.charsets
    (jlink), the DejaVu fonts, IPAex Gothic and their table
-   (`make-fontconfig.py`), and
-   the MIDI synthesizer's sound bank. The sound bank is made once, by the
+   (`make-fontconfig.py`),
+   the MIDI synthesizer's sound bank, and GeneralUser GS in
+   `lib/soundfonts`. The sound bank is made once, by the
    built VM (45 seconds), and kept in `build/soundbank`.
 3. **The guest** (`waterbox/build-guest.sh -m <miniBox>`): libffi from its
    git tree; HotSpot and the JDK's native libraries compiled again from the
@@ -105,7 +110,7 @@ for its output.
 CHIMERA_ROOT=<chimera checkout> bash waterbox/run-gate.sh
 ```
 
-73 tests, about 30 minutes on a machine busy with other work. Without
+77 tests, about 40 minutes on a machine busy with other work. Without
 `CHIMERA_ROOT` the seven that need Chimera are skipped. Five run commercial
 games, which are never in the repository: put the files in
 `tests/games-local` (ignored by git), or name their folder in `GAMES_DIR`;

@@ -19,6 +19,10 @@ import javax.microedition.midlet.MIDlet;
  * sleeping, only yielding. Pressing 1 stops it (the machine is then idle
  * but for the music); the screen says which it is.
  *
+ * Num 3 plays a second tune once, with instruments the first does not use:
+ * an organ on channel 2 and drums on channel 10 (chimera#735, where an
+ * instrument is made the first time a note asks for it).
+ *
  * A red square at the bottom right once the phone has called paint(), which
  * this MIDlet never asks for: FreeJ2ME does when the screen is brought
  * forward and Repaint on MIDP Display setCurrent is on (chimera#735).
@@ -55,6 +59,32 @@ public class TempoMIDlet extends MIDlet {
     }
 
     /* eight notes a beat apart at 120 beats a minute, then eight at 200 */
+    /* the second tune: four bars of an organ chord and drums, 120 beats a minute */
+    static byte[] second() {
+        ByteArrayOutputStream t = new ByteArrayOutputStream();
+        delta(t, 0); t.write(0xc1); t.write(19);                 // channel 2: church organ
+        for (int i = 0; i < 16; i++) {
+            delta(t, i == 0 ? 0 : 72);
+            t.write(0x91); t.write(60 + (i % 4) * 2); t.write(100);
+            delta(t, 0); t.write(0x99); t.write(i % 2 == 0 ? 36 : 38); t.write(110);   // bass drum, snare
+            delta(t, 0); t.write(0x99); t.write(42); t.write(90);                       // closed hi-hat
+            delta(t, 24); t.write(0x81); t.write(60 + (i % 4) * 2); t.write(0);
+            delta(t, 0); t.write(0x89); t.write(i % 2 == 0 ? 36 : 38); t.write(0);
+            delta(t, 0); t.write(0x89); t.write(42); t.write(0);
+        }
+        delta(t, 72); t.write(0xff); t.write(0x2f); t.write(0);
+        return file(t.toByteArray());
+    }
+
+    static byte[] file(byte[] track) {
+        byte[] head = { 'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 0, 96,
+                        'M', 'T', 'r', 'k', 0, 0, (byte)(track.length >> 8), (byte)track.length };
+        byte[] all = new byte[head.length + track.length];
+        System.arraycopy(head, 0, all, 0, head.length);
+        System.arraycopy(track, 0, all, head.length, track.length);
+        return all;
+    }
+
     static byte[] tune() {
         ByteArrayOutputStream t = new ByteArrayOutputStream();
         delta(t, 0); tempo(t, 500000);
@@ -77,6 +107,7 @@ public class TempoMIDlet extends MIDlet {
 
     static class Busy extends GameCanvas implements Runnable {
         volatile boolean idle;
+        Player second;
         volatile int painted;
         String audio = "music";
         int frames;
@@ -90,6 +121,14 @@ public class TempoMIDlet extends MIDlet {
 
         public void keyPressed(int code) {
             if (code == KEY_NUM1) idle = true;
+            if (code == KEY_NUM3 && second == null) {
+                try {
+                    second = Manager.createPlayer(new ByteArrayInputStream(second()), "audio/midi");
+                    second.start();
+                } catch (Exception e) {
+                    audio = "no second tune: " + e;
+                }
+            }
         }
 
         public void run() {

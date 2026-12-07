@@ -5,6 +5,7 @@
 #                             libretro jar is built, without the libretro and
 #                             desktop front ends
 #   build/java/frontend.jar   our front end and sound mixer (java/)
+#   build/java/gs.jar         the synthesizers of Sound "generaluser" (java-gs/)
 #   build/rt                  the Java runtime: OpenJDK's modules the game
 #                             needs (jlink, from build/jdk), DejaVu fonts and
 #                             their table, and the MIDI synthesizer's sound bank
@@ -58,6 +59,17 @@ cp -R "$fj/META-INF/." "$out/fj/META-INF/"
 cp -R "$root/java/META-INF" "$out/fe/"
 "$jdk/bin/jar" --create --date="$date" --file "$out/frontend.jar" -C "$out/fe" .
 
+# the synthesizers of a machine whose Sound is "generaluser" (chimera#735),
+# a jar of their own, on the class path only then (java-gs/): Gervill's
+# classes they need are internal, so they are compiled for Java 21
+mkdir -p "$out/gs"
+(cd "$root/java-gs" && find . -name '*.java' | sort) > "$out/gs-sources"
+(cd "$root/java-gs" && "$javac" -source 21 -target 21 -nowarn -encoding utf-8 --add-exports java.desktop/com.sun.media.sound=ALL-UNNAMED \
+	-d "$out/gs" @"$out/gs-sources" 2>&1 | grep -v '^warning: \[options\]\|^1 warning$' || true)
+[ -f "$out/gs/chimera/gs/LazySynthesizer.class" ] || { echo "java-gs did not compile" >&2; exit 1; }
+cp -R "$root/java-gs/META-INF" "$out/gs/"
+"$jdk/bin/jar" --create --date="$date" --file "$out/gs.jar" -C "$out/gs" .
+
 # the runtime: java.desktop draws without a display (headless) and plays
 # sound, java.prefs is asked for by FreeJ2ME, jdk.charsets has the Japanese
 # and Korean text encodings
@@ -99,4 +111,16 @@ if [ ! -f "$sb/soundbank-emg.sf2" ] || [ "$here/MakeSoundbank.java" -nt "$sb/sou
 fi
 mkdir -p "$rt/lib/audio"
 cp "$sb/soundbank-emg.sf2" "$rt/lib/audio/"
+
+# GeneralUser GS (chimera#735), the soundfont a new project's MIDI music is
+# played with: S. Christian Collins's own release, the submodule
+# extern/generaluser-gs, checked. Not in lib/audio, where Gervill would take
+# it for its own sounds: core.c puts it where FreeJ2ME looks for a soundfont.
+gs="$root/extern/generaluser-gs"
+(cd "$gs" && sha256sum -c --quiet "$here/generaluser-gs.sha256") || {
+	echo "extern/generaluser-gs/GeneralUser-GS.sf2 is not the file generaluser-gs.sha256 names (git submodule update --init)" >&2
+	exit 1
+}
+mkdir -p "$rt/lib/soundfonts"
+cp "$gs/GeneralUser-GS.sf2" "$rt/lib/soundfonts/"
 echo "built $out/freej2me.jar, $out/frontend.jar and $rt"
