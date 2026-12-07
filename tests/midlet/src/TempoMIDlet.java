@@ -18,6 +18,10 @@ import javax.microedition.midlet.MIDlet;
  * The busy part: a thread that draws and does arithmetic without ever
  * sleeping, only yielding. Pressing 1 stops it (the machine is then idle
  * but for the music); the screen says which it is.
+ *
+ * A red square at the bottom right once the phone has called paint(), which
+ * this MIDlet never asks for: FreeJ2ME does when the screen is brought
+ * forward and Repaint on MIDP Display setCurrent is on (chimera#735).
  * SPDX-License-Identifier: MIT */
 public class TempoMIDlet extends MIDlet {
     private Busy busy;
@@ -73,10 +77,16 @@ public class TempoMIDlet extends MIDlet {
 
     static class Busy extends GameCanvas implements Runnable {
         volatile boolean idle;
+        volatile int painted;
         String audio = "music";
         int frames;
 
         Busy() { super(false); }
+
+        public void paint(Graphics g) {
+            painted++;
+            super.paint(g);
+        }
 
         public void keyPressed(int code) {
             if (code == KEY_NUM1) idle = true;
@@ -96,6 +106,7 @@ public class TempoMIDlet extends MIDlet {
                 g.setColor(0xffffff);
                 g.drawString((idle ? "idle " : "busy ") + frames + " " + (x & 0xff), 2, 2, Graphics.TOP | Graphics.LEFT);
                 g.drawString(audio, 2, 20, Graphics.TOP | Graphics.LEFT);
+                if (painted > 0) { g.setColor(0xff0000); g.fillRect(200, 280, 16, 16); }
                 flushGraphics();
                 frames++;
                 Thread.yield();

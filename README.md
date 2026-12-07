@@ -58,7 +58,8 @@ given as firmware.
   (0, 90, 180 or 270 degrees), Backlight Color, Font Size Offset (-4 to +4
   points), Phone Keys (which maker's key codes the keys send), Frame Limit
   (2 to 80 pictures a second, or off), Sound, MIDI Synthesizers, Text
-  Encoding, FreeJ2ME-Plus's nine compatibility settings, the M3G (3D)
+  Encoding, FreeJ2ME-Plus's nine compatibility settings (Repaint on MIDP
+  Display setCurrent is on for a new project, as phones do it), the M3G (3D)
   renderer's perspective correction and its quality, anti-aliasing,
   bilinear filtering, dithering and mipmapping, the DoJa API version, a MIDI
   soundfont of your own (an .sf2 file) and a text font of your own (a .ttf

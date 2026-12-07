@@ -1034,8 +1034,8 @@ two projects were read (their settings and inputs), not run.
   frame no longer stretches. The test MIDlet, which draws and then sleeps
   33 ms, gave a new picture in 153 of 300 frames before and 123 now with
   Sound off (lag frames 147 and 177), and in 150 and 101 with the default 4
-  synthesizers (lag 150 and 199; `j2me:lag` allows up to 200 at Frame Limit
-  60). With
+  synthesizers (lag 150 and 199; `j2me:lag` allowed up to 200 at Frame
+  Limit 60: see the next section). With
   music the drop is larger, because the Java synthesizer's work counts on
   the same clock, as everything in the machine does; on a phone the music
   chip costs the game nothing. Whether the synthesizer's threads should be
@@ -1047,6 +1047,54 @@ two projects were read (their settings and inputs), not run.
   game of the report, which is not here; a custom soundfont's share of the
   speed-up; aarch64 (no machine here: CI's arm64 job is the check), and
   Windows and macOS.
+
+## 2026-12-07 - Repaint on MIDP Display setCurrent on for a new project (user-decided, 2026-12-07, chimera#735)
+
+A user asked for FreeJ2ME-Plus's "Repaint on MIDP Display setCurrent"
+compatibility setting to be on by default: FreeJ2ME-Plus leaves it off, as
+the MIDP specification does not ask for the repaint, but real phones do it,
+and many games need it (the user names Need for Speed: Most Wanted, Battle
+City and Impossible Mission). The owner decided it on 2026-12-07.
+
+- The package's default is now on, and so is the core's own when the
+  settings leave it out (the sandbox runner with `{}`).
+- **A project made before keeps it off.** Chimera's New Project window
+  records every setting it shows at its value, so every project made before
+  holds `"compatRepaintOnSetCurrent": false`, and Chimera hands the core that
+  value, not the package's default (Chimera's docs/project.md, "Settings").
+  Only a project made after the change, or one made by hand that leaves the
+  setting out, gets it on.
+- Upstream's own note at the setting (Display.java) names Need for Speed
+  Most Wanted and Ratatouille as games that expect the repaint, and says
+  it breaks others; so it stays a setting, on unless a project says off.
+- **Tests.** The tempo MIDlet (2026-12-07, chimera#730) now draws a red
+  square once the phone has called its paint(), which it never asks for:
+  FreeJ2ME does when the setting is on and the screen comes forward.
+  `j2me:repaint`: with the settings left out the square is there, with
+  `"compatRepaintOnSetCurrent": false` it is not. `engine:old-project`: a
+  project that recorded the setting off, as every project made before did,
+  plays in Chimera's headless runner without the square, and a new project
+  (the package's defaults, as the New Project window writes them) with it;
+  each is the sandbox runner's picture at frame 60.
+  `settings:repaint-default`: the package declares it on, and natively
+  FreeJ2ME's own settings file says on when the setting is left out;
+  `settings:freej2me` now gives it false and finds off. Broken on purpose:
+  run with the core, the native runner, the package and the declarations
+  of before (the setting off by default), all three new tests failed, and
+  with these they passed.
+- **`j2me:lag` changed.** With the repaint on, the test MIDlet at Frame
+  Limit 60 had 238 lag frames of 300 (199 with it off), over the 200 the
+  test allowed. Its pictures come in bursts since the previous section: a
+  frame-by-frame count shows, in each second, half the frames or more with
+  no picture, with the repaint on or off (why was not traced). So the test
+  no longer rests on the MIDlet's own rate: at Frame Limit 60 it allows
+  100 to 250, at 15 it asks for at least 225 (at most 75 pictures in 300
+  frames at 15 a second; 226 measured), at 2 as before.
+- **Tested** on these files before the commit, with the package in a
+  Chimera checkout and the five commercial games: the test script passed
+  73 of 73, the window test 3 of 3 (Doom RPG included), Chimera's package
+  checks (27) and `check-core-texts.py` (126 keys) passed. Not tried: the
+  games the user names, which are not here; aarch64, Windows and macOS.
 
 ## Not done
 

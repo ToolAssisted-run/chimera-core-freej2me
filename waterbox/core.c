@@ -339,7 +339,9 @@ ECL_EXPORT int Init(void)
 		{ "compatFantasyZoneFix", "compatfantasyzonefix", 0 },
 		{ "compatTranslateToOrigin", "compattranstooriginonreset", 0 },
 		{ "compatImmediateRepaints", "compatimmediaterepaints", 0 },
-		{ "compatRepaintOnSetCurrent", "compatrepaintonsetcurrent", 0 },
+		/* on for a new project since chimera#735; a project made before
+		 * recorded it off, and keeps it */
+		{ "compatRepaintOnSetCurrent", "compatrepaintonsetcurrent", 1 },
 		{ "compatNoTranslateDrawRGB", "compatnotranslatedrawrgb", 0 },
 		{ "compatOverridePlatformChecks", "compatoverrideplatchecks", 1 },
 		{ "compatSiemensDrawing", "compatsiemensfriendlydrawing", 0 },

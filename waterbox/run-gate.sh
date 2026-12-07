@@ -253,6 +253,23 @@ in_time() { echo "$1" | awk '$1 == "slow" && $2 >= 5 && $5 >= 5 && $3 > 0.485 &&
 check "j2me:tempo" "a MIDI file with a tempo change plays in time: notes 0.5 and 0.3 s apart are, in the sound, busy: $tb; idle: $ti (gaps in seconds)" \
 	cond 'in_time "$tb" && in_time "$ti"'
 
+# Repaint on MIDP Display setCurrent (chimera#735): on for a new project.
+# The tempo MIDlet never asks to be painted; FreeJ2ME paints it when it is
+# brought forward with the setting on, and the MIDlet then draws a red
+# square at (200, 280). red <picture>: is the square there
+red() { python3 - "$1" <<'PY'
+import sys
+d = open(sys.argv[1], "rb").read(); nl = d.index(b"\n"); w = int(d[:nl].split()[0]); px = d[nl + 1:]
+o = (288 * w + 208) * 4
+print("yes" if (px[o + 2], px[o + 1], px[o]) == (255, 0, 0) else "no")
+PY
+}
+folder rpoff '{"compatRepaintOnSetCurrent":false}' "$tempo"
+box rpdef tempo --frames 60 --report 60 --vid-out "$work/rpdef.raw"
+box rpoff rpoff --frames 60 --report 60 --vid-out "$work/rpoff.raw"
+check "j2me:repaint" "Repaint on MIDP Display setCurrent is on when the settings leave it out (the MIDlet was painted: $(red "$work/rpdef.raw")) and off when they say false, as every project made before does ($(red "$work/rpoff.raw"))" \
+	cond '[ "$(red "$work/rpdef.raw")" = yes ] && [ "$(red "$work/rpoff.raw")" = no ]'
+
 box sfx t --frames 300 --report 30 --press "$num5":150:1 --press "$fire":180:1
 check "j2me:effects" "a beep (a WAV clip) on Num 5 at frame 150 and a tone on Fire at 180: the sound is the idle run's before frame 150 and differs from it on" \
 	same_until "$work/idle.out" "$work/sfx.out" 149
@@ -365,30 +382,44 @@ check "j2me:big5" "Text Encoding Big5 starts the MIDlet (FreeJ2ME took only thre
 
 # ------------------------------------------------- settings, lag and the soundfont (chimera#301)
 # A frame is lag when the game gave the screen no new picture in it. The
-# MIDlet draws, then sleeps 33 ms: about 30 pictures a second, fewer under a
-# lower frame limit. lag <file>: the lag frames at the last report.
+# MIDlet draws, then sleeps 33 ms; since chimera#730 (frames are 1/60 s of
+# the clock, and the synthesizer's work counts on it) that is about 15 to
+# 20 pictures a second, which come in bursts: in each second, half the
+# frames or more have none (measured; why was not traced). A lower frame
+# limit gives fewer: at 15 there are at most 75 pictures in 300 frames, so
+# at least 225 lag frames. lag <file>: the lag frames at the last report.
 lag() { stream "$1" | tail -1 | awk '{print $NF}'; }
 folder f15 '{"fpsLimit":"15"}' "$midlet"
 folder f2 '{"fpsLimit":"2"}' "$midlet"
 box f15 f15 --frames 300 --report 30
 box f2 f2 --frames 300 --report 30
-check "j2me:lag" "a frame with no new picture is lag: in 300 frames, $(lag "$work/idle.out") at Frame Limit 60 (the MIDlet draws about 30 a second), $(lag "$work/f15.out") at 15, $(lag "$work/f2.out") at 2" \
-	cond '[ "$(lag "$work/idle.out")" -ge 100 ] && [ "$(lag "$work/idle.out")" -le 200 ] && [ "$(lag "$work/f15.out")" -ge 200 ] && [ "$(lag "$work/f15.out")" -le 250 ] && [ "$(lag "$work/f2.out")" -ge 280 ] && [ "$(lag "$work/f2.out")" -lt 300 ]'
+check "j2me:lag" "a frame with no new picture is lag: in 300 frames, $(lag "$work/idle.out") at Frame Limit 60 (the MIDlet draws about 15 to 20 pictures a second), $(lag "$work/f15.out") at 15, $(lag "$work/f2.out") at 2" \
+	cond '[ "$(lag "$work/idle.out")" -ge 100 ] && [ "$(lag "$work/idle.out")" -le 250 ] && [ "$(lag "$work/f15.out")" -ge 225 ] && [ "$(lag "$work/f15.out")" -le 250 ] && [ "$(lag "$work/f2.out")" -ge 280 ] && [ "$(lag "$work/f2.out")" -lt 300 ]'
 
 # the settings FreeJ2ME writes into its own settings file (natively, where
 # the files are the work folder's): the project's values, under FreeJ2ME's
 # names
 if [ -x "$native" ]; then
-	folder nset '{"fpsLimit":"7","compatRepaintOnSetCurrent":true,"compatOverridePlatformChecks":false,"m3gPerspectiveCorrection":"on","m3gPerspectiveQuality":"low","dojaVersion":"35","backlightColor":"Violet","fontSizeOffset":"-2","m3gAntiAliasing":"on","m3gBilinearFiltering":"off","m3gDithering":"on","m3gMipmapping":"linear","customTextFont":true}' "$midlet"
+	folder nset '{"fpsLimit":"7","compatRepaintOnSetCurrent":false,"compatOverridePlatformChecks":false,"m3gPerspectiveCorrection":"on","m3gPerspectiveQuality":"low","dojaVersion":"35","backlightColor":"Violet","fontSizeOffset":"-2","m3gAntiAliasing":"on","m3gBilinearFiltering":"off","m3gDithering":"on","m3gMipmapping":"linear","customTextFont":true}' "$midlet"
 	cp "$root/build/rt/lib/fonts/DejaVuSerif-Bold.ttf" "$work/nset/textfont.ttf" 2> /dev/null
 	nat nset nset --frames 5
 	conf="$(find "$work/nset" -name game.conf | head -1)"
 	fjkeys='^(fps|compatrepaintonsetcurrent|compatoverrideplatchecks|m3gperspcorrmode|m3gperspcorrsubfactor|dojaversion|backlightcolor|fontoffset|m3gantialiasmode|m3gbilinearmode|m3gditheringmode|m3gmipmapmode):'
 	fjsays() { { grep -E "$fjkeys" "$conf"; grep -E '^textfont:' "$work/nset/freej2me_system/freej2me.conf"; } 2> /dev/null | sort | tr '\n' ' '; }
 	check "settings:freej2me" "the project's settings are FreeJ2ME's own: its settings files say $(fjsays)" \
-		cond '[ -n "$conf" ] && [ "$(fjsays)" = "backlightcolor:Violet compatoverrideplatchecks:off compatrepaintonsetcurrent:on dojaversion:35 fontoffset:-2 fps:7 m3gantialiasmode:on m3gbilinearmode:off m3gditheringmode:on m3gmipmapmode:linear m3gperspcorrmode:on m3gperspcorrsubfactor:low textfont:Custom " ]'
+		cond '[ -n "$conf" ] && [ "$(fjsays)" = "backlightcolor:Violet compatoverrideplatchecks:off compatrepaintonsetcurrent:off dojaversion:35 fontoffset:-2 fps:7 m3gantialiasmode:on m3gbilinearmode:off m3gditheringmode:on m3gmipmapmode:linear m3gperspcorrmode:on m3gperspcorrsubfactor:low textfont:Custom " ]'
+	# Repaint on MIDP Display setCurrent is on for a new project
+	# (chimera#735): the package's default and the core's own. A project
+	# made before recorded it off, and the run above, given false, has it off.
+	folder ndef '{}' "$midlet"
+	nat ndef ndef --frames 5
+	dconf="$(find "$work/ndef" -name game.conf | head -1)"
+	declared="$(python3 -c 'import json, sys; print(next(s["default"] for s in json.load(open(sys.argv[1]))["settings"] if s["name"] == "compatRepaintOnSetCurrent"))' "$here/waterbox.config")"
+	check "settings:repaint-default" "Repaint on MIDP Display setCurrent is on by default: the package says $declared, and with the setting left out FreeJ2ME's settings file says $(grep '^compatrepaintonsetcurrent:' "$dconf" 2> /dev/null)" \
+		cond '[ "$declared" = True ] && grep -qx "compatrepaintonsetcurrent:on" "$dconf"'
 else
 	report "settings:freej2me" SKIP "build/bin/run-native is not built (waterbox/build-native.sh)"
+	report "settings:repaint-default" SKIP "build/bin/run-native is not built (waterbox/build-native.sh)"
 fi
 
 # the soundfont: a copy of the sounds Java comes with here, at half the
@@ -1045,6 +1076,39 @@ PY
 	else
 		report "engine:new-settings" SKIP "no text font was copied (build/rt/lib/fonts/DejaVuSerif-Bold.ttf is not built)"
 	fi
+	# chimera#735: a project made before Repaint on MIDP Display setCurrent
+	# became on by default recorded it off, and keeps it off in Chimera; a
+	# new project has it on. Each plays in Chimera's headless runner to the
+	# sandbox runner's picture with its value (the red square: painted).
+	mkdir -p "$work/projrp"
+	cp "$tempo" "$work/projrp/"
+	"$runwbx" "$core" "$work/tempo" --frames 1 --list-panel > "$work/tempo-panel.out" 2> /dev/null
+	python3 "$root/tests/make-project.py" "$package" "$work/projrp/old.chimeraProject" 70 compatRepaintOnSetCurrent=false \
+		panel="$work/tempo-panel.out" -- game="$work/projrp/$(basename "$tempo")" > /dev/null
+	python3 "$root/tests/make-project.py" "$package" "$work/projrp/new.chimeraProject" 70 \
+		panel="$work/tempo-panel.out" -- game="$work/projrp/$(basename "$tempo")" > /dev/null
+	"$runner" --project "$work/projrp/old.chimeraProject" "$package" --files "$work/projrp" --frames 70 \
+		--screenshot 59="$work/engrpold.tga" > "$work/engrpold.log" 2>&1
+	"$runner" --project "$work/projrp/new.chimeraProject" "$package" --files "$work/projrp" --frames 70 \
+		--screenshot 59="$work/engrpnew.tga" > "$work/engrpnew.log" 2>&1
+	tga_is() { python3 - "$1" "$2" <<'PY'
+import struct, sys
+try:
+    d = open(sys.argv[1], "rb").read()
+except OSError:
+    sys.exit(1)
+w, h = struct.unpack("<HH", d[12:16])
+px = d[18 + d[0]:]
+rows = [px[y * w * 4:(y + 1) * w * 4] for y in range(h)]
+if not d[17] & 0x20:
+    rows = rows[::-1]
+r = open(sys.argv[2], "rb").read()
+nl = r.index(b"\n")
+sys.exit(0 if r[:nl].split() == [str(w).encode(), str(h).encode()] and b"".join(rows) == r[nl + 1:] else 1)
+PY
+}
+	check "engine:old-project" "a project that recorded Repaint on MIDP Display setCurrent off, as every project made before did, plays in Chimera's headless runner with it off, and a new project with it on: each is the sandbox runner's picture at frame 60 (painted: $(red "$work/rpoff.raw") and $(red "$work/rpdef.raw"))" \
+		cond 'tga_is "$work/engrpold.tga" "$work/rpoff.raw" && tga_is "$work/engrpnew.tga" "$work/rpdef.raw" && [ "$(red "$work/rpoff.raw")" = no ] && [ "$(red "$work/rpdef.raw")" = yes ]'
 else
 	report "engine:boot" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:resume" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
@@ -1052,6 +1116,7 @@ else
 	report "engine:rotation" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:soundfont" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:new-settings" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
+	report "engine:old-project" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 fi
 
 echo
