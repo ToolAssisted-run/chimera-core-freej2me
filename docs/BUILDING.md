@@ -111,7 +111,7 @@ for its output.
 CHIMERA_ROOT=<chimera checkout> bash waterbox/run-gate.sh
 ```
 
-78 tests, about 40 minutes on a machine busy with other work. Without
+81 tests, about 40 minutes on a machine busy with other work. Without
 `CHIMERA_ROOT` the seven that need Chimera are skipped. Five run commercial
 games, which are never in the repository: put the files in
 `tests/games-local` (ignored by git), or name their folder in `GAMES_DIR`;

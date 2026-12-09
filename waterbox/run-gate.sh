@@ -366,25 +366,45 @@ check "j2me:japanese" "the MIDlet's Japanese line is drawn with the Japanese fon
 	[ "$jp" = 45e873e52c9738ffd85979366fa28a30ef088ea0 ]
 
 # the MIDlet's Chinese line (chimera#326): four characters in GBK bytes,
-# read with the machine's text encoding. With Text Encoding GBK they are
-# Chinese characters, drawn with Droid Sans Fallback; with the default they
-# are four pairs of Latin-1 letters. Big5 (Traditional Chinese) starts.
+# read with the machine's text encoding. With the default they are four
+# pairs of Latin-1 letters. GBK and Big5 were removed (chimera#735): a
+# project that recorded one is refused, and says so; started with another
+# encoding, its movie would not be the one it recorded.
 zh_pixels() { python3 - "$1" <<'PY' 2>/dev/null
 import sys, hashlib
 d = open(sys.argv[1], "rb").read(); nl = d.index(b"\n"); w = int(d[:nl].split()[0]); px = d[nl + 1:]
 print(hashlib.sha1(b"".join(px[(y * w) * 4:(y * w + 110) * 4] for y in range(92, 112))).hexdigest())
 PY
 }
-folder gbk '{"textEncoding":"GBK"}' "$midlet"
-box gbk gbk --frames 90 --report 90 --vid-out "$work/gbk90.raw"
-zh="$(zh_pixels "$work/gbk90.raw")"
 zh_default="$(zh_pixels "$work/jp90.raw")"
-check "j2me:chinese" "Text Encoding GBK reads the MIDlet's GBK bytes as Chinese characters, drawn with the Chinese font ($zh); with the default they are Latin-1 letters ($zh_default)" \
-	cond '[ "$zh" = e6a0fb7746082d81f53b38cadd380d4731be6153 ] && [ "$zh_default" = b1e4a7c210e8830510395e77978aeea26bfa456f ]'
-folder big5 '{"textEncoding":"Big5"}' "$midlet"
-box big5 big5 --frames 30 --report 30
-check "j2me:big5" "Text Encoding Big5 starts the MIDlet (FreeJ2ME took only three encodings before)" \
-	cond '[ "$(lines "$work/big5.out")" -ge 1 ] && ! grep -q "^loadError" "$work/big5.out"'
+check "j2me:chinese" "the MIDlet's GBK bytes read with the default text encoding are Latin-1 letters ($zh_default)" \
+	[ "$zh_default" = b1e4a7c210e8830510395e77978aeea26bfa456f ]
+for enc in GBK Big5; do
+	folder "rm$enc" "{\"textEncoding\":\"$enc\"}" "$midlet"
+	box "rm$enc" "rm$enc" --frames 1
+done
+check "refused:gbk" "a project that recorded Text Encoding GBK (removed, chimera#735) is refused, and says so" \
+	grep -q "Init failed.*error.text_encoding_removed.GBK" "$work/rmGBK.out" "$work/rmGBK.err"
+check "refused:big5" "a project that recorded Text Encoding Big5 (removed, chimera#735) is refused, and says so" \
+	grep -q "Init failed.*error.text_encoding_removed.Big5" "$work/rmBig5.out" "$work/rmBig5.err"
+check "package:text-encodings" "Text Encoding offers auto, ISO_8859_1, Shift_JIS and EUC_KR and nothing else (GBK and Big5 removed, chimera#735); each of the 26 languages has the refusal's text, and a description of the setting that names neither" \
+	python3 - "$here" <<'PY'
+import json, os, sys
+here = sys.argv[1]
+cfg = json.load(open(os.path.join(here, "waterbox.config"), encoding="utf-8"))
+enc = [s for s in cfg["settings"] if s["name"] == "textEncoding"]
+ok = len(enc) == 1 and enc[0]["options"] == ["auto", "ISO_8859_1", "Shift_JIS", "EUC_KR"] and enc[0]["default"] == "auto"
+langs = sorted(f for f in os.listdir(os.path.join(here, "languages")) if f.endswith(".json"))
+ok = ok and len(langs) == 26
+for f in langs:
+    t = json.load(open(os.path.join(here, "languages", f), encoding="utf-8"))["texts"]
+    removed = t.get("error.text_encoding_removed", "")
+    about = t.get("setting.textencoding.about", "")
+    if "%1" not in removed or "GBK" not in removed or "Big5" not in removed or "GBK" in about or "Big5" in about:
+        print("wrong:", f)
+        ok = False
+sys.exit(0 if ok else 1)
+PY
 
 # Chinese text as games keep it (chimera#735): written in the classes, in a
 # UTF-8 file, with writeUTF, read through a Reader. None of these depends
@@ -1201,6 +1221,25 @@ else
 	report "engine:soundfont" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:new-settings" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:old-project" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
+fi
+
+# a project that recorded Text Encoding GBK or Big5, removed in chimera#735,
+# opened in Chimera's headless runner: refused, with the reason in words
+if [ -n "$chimera_root" ] && [ -x "$runner" ] && [ -f "$package" ]; then
+	mkdir -p "$work/projenc"
+	cp "$midlet" "$work/projenc/"
+	folder encpanel '{}' "$midlet"
+	"$runwbx" "$core" "$work/encpanel" --frames 1 --list-panel > "$work/encpanel.out" 2> /dev/null
+	for enc in GBK Big5; do
+		python3 "$root/tests/make-project.py" "$package" "$work/projenc/$enc.chimeraProject" 10 textEncoding=$enc \
+			panel="$work/encpanel.out" -- game="$work/projenc/$(basename "$midlet")" > /dev/null
+		"$runner" --project "$work/projenc/$enc.chimeraProject" "$package" --files "$work/projenc" --frames 10 > "$work/engenc$enc.log" 2>&1
+		echo "exit $?" >> "$work/engenc$enc.log"
+	done
+	check "engine:removed-encoding" "a project that recorded Text Encoding GBK, and one Big5, does not open in Chimera's headless runner, which says GBK and Big5 were removed and to make a new project with 'auto'" \
+		cond '! grep -q "^exit 0$" "$work/engencGBK.log" "$work/engencBig5.log" && grep -q "Text Encoding is GBK, which this core no longer has.*Make a new project with Text Encoding .auto." "$work/engencGBK.log" && grep -q "Text Encoding is Big5, which this core no longer has" "$work/engencBig5.log"'
+else
+	report "engine:removed-encoding" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 fi
 
 echo

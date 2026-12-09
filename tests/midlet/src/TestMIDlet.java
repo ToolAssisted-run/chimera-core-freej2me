@@ -32,7 +32,7 @@ import javax.microedition.rms.RecordStore;
  * SPDX-License-Identifier: MIT */
 public class TestMIDlet extends MIDlet {
     /* the four characters of "Chinese test", in GBK, read with the machine's text
-     * encoding: Chinese characters when it is GBK, other ones when it is not */
+     * encoding, which has no GBK since chimera#735: other characters, never Chinese */
     static final byte[] CHINESE = { (byte) 0xd6, (byte) 0xd0, (byte) 0xce, (byte) 0xc4, (byte) 0xb2, (byte) 0xe2, (byte) 0xca, (byte) 0xd4 };
 
     private Game game;

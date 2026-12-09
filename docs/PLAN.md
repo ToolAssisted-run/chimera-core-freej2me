@@ -1323,8 +1323,8 @@ character no font has.
   character has a picture. Broken on purpose once: with Droid Sans Fallback
   left out of the font table it was red (4 boxes a line), and the test
   failed.
-- GBK and Big5 are left as they are: whether to keep them is the owner's
-  call (chimera#735).
+- GBK and Big5 were left as they were in this round; the owner decided
+  after it (next section).
 - Not tried: the game itself, which is not here.
 - The numbers above were measured with a line of the game's dialogue,
   typed from chimera#326's picture. So that no game's text is in the
@@ -1334,6 +1334,42 @@ character no font has.
   are as above. `j2me:chinese-unicode` passed with it, failed with Droid
   Sans Fallback left out of the font table, and passed again with it put
   back.
+
+## 2026-12-09 - GBK and Big5 removed (user-decided, 2026-12-09, chimera#735)
+
+The owner decided to remove the GBK and Big5 text encodings completely,
+after the section above showed that Chinese text never needed them and that
+they change what a game gets back from bytes kept in a String, which can
+crash a game made for a phone whose encoding was ISO_8859_1.
+
+- **What changed.** Text Encoding offers `auto`, `ISO_8859_1`,
+  `Shift_JIS` and `EUC_KR`, as FreeJ2ME-Plus does. Patch 0003 (the two
+  encodings in FreeJ2ME-Plus) is gone. The setting's description, in all 26
+  languages, says Chinese games use `auto` and their text shows with the
+  core's Chinese font. Any other value a project holds is refused as an
+  unknown value (`error.setting_value`), as other settings' are.
+- **Projects that chose GBK or Big5 are refused**, with a message of their
+  own (`error.text_encoding_removed`, in all 26 languages): GBK and Big5
+  were removed because Chinese text never needed them and they could make
+  games crash; make a new project with Text Encoding "auto"; this project's
+  movie cannot be played with this core any more. They are not started with
+  another encoding instead, because then the machine would not be the one
+  the movie was recorded on, and nobody would know. The consequence, which
+  the owner accepted: such a project cannot be opened with this core any
+  more, and its movie cannot be played. Chimera cannot change it either:
+  File > Project Settings needs the project's machine running (Chimera's
+  `source/ui/qt/Main.qml`, the action is enabled only while a machine is
+  open), and a project whose core refuses to start is closed with "Cannot
+  open the project" (`session_vm.cpp`, `session.machine_not_opened`).
+- **Tests.** `refused:gbk` and `refused:big5`: a project of the test MIDlet
+  that recorded the encoding is refused with that message.
+  `engine:removed-encoding`: the same projects in Chimera's headless runner
+  do not open, and it shows the message in words.
+  `package:text-encodings`: the setting's values are the four, and every
+  language has the refusal's text and a description naming neither
+  encoding. `j2me:big5` (Big5 starts) is gone, and `j2me:chinese` now
+  checks only that the test MIDlet's GBK bytes read with the default are
+  Latin-1 letters. `j2me:chinese-unicode` is unchanged.
 
 ## Not done
 

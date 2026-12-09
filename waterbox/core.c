@@ -349,6 +349,19 @@ ECL_EXPORT int Init(void)
 		snprintf(g_loadError, sizeof g_loadError, "error.screen_size" TEXT_ARG "%s", size);
 		return 0;
 	}
+	/* GBK and Big5 (chimera#326) were removed (user-decided, 2026-12-09,
+	 * chimera#735): Chinese text never needed them - it is read right with
+	 * ISO_8859_1 and drawn with the Chinese font - and they change what a
+	 * game gets back from its bytes kept in a String, which can crash it. A
+	 * project that recorded one is refused, saying so: started with
+	 * another, its movie would not be the one recorded. */
+	if (!strcmp(encoding, "GBK") || !strcmp(encoding, "Big5")) {
+		snprintf(g_loadError, sizeof g_loadError, "error.text_encoding_removed" TEXT_ARG "%s", encoding);
+		return 0;
+	}
+	static const char *const kEncodings[] = { "auto", "ISO_8859_1", "Shift_JIS", "EUC_KR", NULL };
+	if (!one_of("textEncoding", encoding, kEncodings))
+		return 0;
 	if (!strcmp(encoding, "auto")) {
 		/* what FreeJ2ME itself switches to: Korean SKT games (.msd), and
 		 * Japanese ones (DoJa's .jam, KDDI's .kjx) */
