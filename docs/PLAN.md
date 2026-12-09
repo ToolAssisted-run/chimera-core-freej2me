@@ -1284,7 +1284,7 @@ of chimera#326 (Journey to the West, Platinum Edition, by MIG; CRC32
 8aca46ea and 4a2a9426) with ISO_8859_1, the default encoding. The game is
 not here, so this was measured with a new test MIDlet of our own
 (`tests/midlet/src/TextMIDlet.java`, `test-text.jar`): a Chinese sentence
-(like the one in chimera#326's picture) got the ways a game gets text - in its
+(see the last point) got the ways a game gets text - in its
 classes, from a UTF-8 file, with `readUTF`, through a `Reader`, and GBK and
 Big5 bytes read with the default encoding - and, for each, whether it is the
 right text and how many of its characters draw as the box Java draws for a
@@ -1326,6 +1326,14 @@ character no font has.
 - GBK and Big5 are left as they are: whether to keep them is the owner's
   call (chimera#735).
 - Not tried: the game itself, which is not here.
+- The numbers above were measured with a line of the game's dialogue,
+  typed from chimera#326's picture. So that no game's text is in the
+  repository, the MIDlet's sentence is now a made-up one of 28 characters
+  (same day). With it, the core without Droid Sans Fallback draws 12 boxes
+  with ISO_8859_1 and with GBK, and the core today none; the round trips
+  are as above. `j2me:chinese-unicode` passed with it, failed with Droid
+  Sans Fallback left out of the font table, and passed again with it put
+  back.
 
 ## Not done
 

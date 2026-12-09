@@ -24,14 +24,15 @@ import javax.microedition.midlet.MIDlet;
  * characters 0 to 255 made bytes and back, and the machine's
  * microedition.encoding.
  *
- * The sentence is like the one chimera#326's picture of the game shows, in
- * Simplified Chinese: a Japanese font has some of its characters and not
- * others.
+ * The sentence is made up for this test ("Little Long was reading by the
+ * river; hearing the wind, he ran home and told his mother there are many
+ * fish here"), in Simplified Chinese: a Japanese font has some of its
+ * characters and not others.
  * SPDX-License-Identifier: MIT */
 public class TextMIDlet extends MIDlet {
-    static final String SENTENCE = "孙悟空：龙王好生小气！俺老孙只不过拿了他一根金箍棒就跑到了玉帝老儿那儿去了！";
+    static final String SENTENCE = "小龙在河边读书，听见风声就跑回家，对妈妈说这里的鱼很多。";
     /* the same in Traditional characters, for Big5 */
-    static final String TRADITIONAL = "孫悟空：龍王好生小氣！";
+    static final String TRADITIONAL = "小龍在河邊讀書，聽見風聲就跑回家。";
 
     protected void startApp() {
         final Screen screen = new Screen();
