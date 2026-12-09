@@ -11,14 +11,15 @@
 #
 # Needs the builds docs/BUILDING.md lists: build/guest/core.wbx and
 # build/bin/run-wbx (build-guest.sh), build/bin/run-native
-# (build-native.sh), and the test MIDlet (tests/midlet/build.sh).
+# (build-native.sh), and the test MIDlets (tests/midlet/build.sh).
 #
 # WHAT RUNS WITH NO FILES OF YOURS: everything but the game: tests. The test
 # MIDlet (tests/midlet) is this repository's own: a square moved by the
 # keys, a timer, text, a record store, a touch mark, a MIDI tune, a tone and
 # a beep, bars that measure the text font, squares that say it was sent to
 # the background and back, and a 3D (M3G) scene from the moment 3 is
-# pressed. The game: tests run five commercial games where tests/games-local
+# pressed. The text MIDlet (tests/midlet/src/TextMIDlet.java) shows Chinese
+# text got the ways a game gets it. The game: tests run five commercial games where tests/games-local
 # (or GAMES_DIR) has them, named and checked by SHA-1, and SKIP elsewhere.
 #
 # Written against the ways a test passes on a broken thing (Chimera's
@@ -384,6 +385,28 @@ folder big5 '{"textEncoding":"Big5"}' "$midlet"
 box big5 big5 --frames 30 --report 30
 check "j2me:big5" "Text Encoding Big5 starts the MIDlet (FreeJ2ME took only three encodings before)" \
 	cond '[ "$(lines "$work/big5.out")" -ge 1 ] && ! grep -q "^loadError" "$work/big5.out"'
+
+# Chinese text as games keep it (chimera#735): written in the classes, in a
+# UTF-8 file, with writeUTF, read through a Reader. None of these depends
+# on the text encoding, so with the default (ISO_8859_1) it is the text it
+# should be, and every character must have a picture in the core's fonts:
+# chimera#326's boxes were Simplified characters the Japanese font does not
+# have. The text MIDlet checks each character against the box Java draws
+# for a character no font has, and says it with a square at the top right:
+# green when all is drawn, red when not.
+textmidlet="$root/build/tests/midlet/test-text.jar"
+text_square() { python3 - "$1" <<'PY' 2>/dev/null
+import sys
+d = open(sys.argv[1], "rb").read(); nl = d.index(b"\n"); w = int(d[:nl].split()[0]); px = d[nl + 1:]
+o = (10 * w + w - 10) * 4
+print("%02x%02x%02x" % (px[o + 2], px[o + 1], px[o]))
+PY
+}
+folder text '{}' "$textmidlet"
+box text text --frames 60 --report 60 --vid-out "$work/text60.raw"
+text_sq="$(text_square "$work/text60.raw")"
+check "j2me:chinese-unicode" "Chinese text kept as Unicode (in the classes, UTF-8, writeUTF, read through a Reader) is right with the default text encoding and every character has a picture in the core's fonts: the text MIDlet's square is $text_sq (00ff00 green, ff0000 red)" \
+	[ "$text_sq" = 00ff00 ]
 
 # ------------------------------------------------- settings, lag and the soundfont (chimera#301)
 # A frame is lag when the game gave the screen no new picture in it. The

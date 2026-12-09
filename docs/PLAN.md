@@ -1276,6 +1276,57 @@ is what made it matter.
 - **Not tried**: Windows on aarch64 and an Apple silicon Mac; a commercial
   game.
 
+## 2026-12-09 - what chimera#326's boxes were (chimera#735)
+
+chimera#735 asked again whether GBK and Big5 are needed: upstream
+FreeJ2ME-Plus shows the Nokia N73 and Sony Ericsson K790c builds of the game
+of chimera#326 (Journey to the West, Platinum Edition, by MIG; CRC32
+8aca46ea and 4a2a9426) with ISO_8859_1, the default encoding. The game is
+not here, so this was measured with a new test MIDlet of our own
+(`tests/midlet/src/TextMIDlet.java`, `test-text.jar`): a Chinese sentence
+(like the one in chimera#326's picture) got the ways a game gets text - in its
+classes, from a UTF-8 file, with `readUTF`, through a `Reader`, and GBK and
+Big5 bytes read with the default encoding - and, for each, whether it is the
+right text and how many of its characters draw as the box Java draws for a
+character no font has.
+
+- **chimera#326's picture shows the text read right.** Most of its sentence
+  is the right Chinese characters; the boxes are only where a Simplified
+  character is not in IPAex Gothic, the Japanese font. The core had no GBK
+  then, so the game ran with ISO_8859_1. Text read with the wrong encoding
+  comes out as other letters, not boxes: GBK bytes read as ISO_8859_1 are
+  Latin-1 letters (with no box among them).
+- **The boxes were the fonts.** The core without Droid Sans Fallback, as it
+  was when chimera#326 was reported, draws the sentence with 4 boxes out of
+  38 characters with ISO_8859_1, and still 4 with GBK. Upstream
+  FreeJ2ME-Plus (1.53, the commit this core builds, and devel 86a996d6, its
+  newest), run without a window with ISO_8859_1 and a machine's fonts
+  limited to DejaVu and IPAex Gothic, draws the same 4 boxes; with DejaVu
+  only, 38; with DejaVu and Droid Sans Fallback, or all the fonts the build
+  container has, none. Upstream draws with Java's logical fonts, which take
+  any font installed on the computer, so on a computer with a Chinese font
+  it shows the text. The core has its own fonts, and Droid Sans Fallback
+  (80db8b0) is what fixed chimera#326.
+- **The core today** draws the sentence with no box with ISO_8859_1 (and
+  "auto"), every way but the GBK and Big5 bytes read with the default
+  encoding. GBK and Big5 change nothing for text kept as Unicode.
+- **Bytes kept in a String** (as games keep levels or saves), 256 bytes, one
+  of each value, made a String and back: with ISO_8859_1 the same 256
+  bytes; with GBK a String of 193 characters and other bytes, Big5 211,
+  EUC_KR 211, Shift_JIS 236, and a loop reading the String a character a
+  byte throws StringIndexOutOfBoundsException with each of these four. A
+  game made for a phone whose encoding was ISO_8859_1 that does this would
+  fail with any of them. The same happens in upstream with its Shift_JIS
+  and EUC_KR.
+- New test `j2me:chinese-unicode`: the text MIDlet with the default
+  encoding; its square is green when the Unicode text is right and every
+  character has a picture. Broken on purpose once: with Droid Sans Fallback
+  left out of the font table it was red (4 boxes a line), and the test
+  failed.
+- GBK and Big5 are left as they are: whether to keep them is the owner's
+  call (chimera#735).
+- Not tried: the game itself, which is not here.
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none
