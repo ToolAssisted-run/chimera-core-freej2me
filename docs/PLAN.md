@@ -1371,6 +1371,19 @@ crash a game made for a phone whose encoding was ISO_8859_1.
   checks only that the test MIDlet's GBK bytes read with the default are
   Latin-1 letters. `j2me:chinese-unicode` is unchanged.
 
+## 2026-12-11 - Chimera's turbo states check
+
+Chimera's Turbo seek runs frames without drawing them
+(`SetRenderingEnabled(0)`) and stores states on the way; each must be the
+same bytes as a state stored after the same frames drawn (the owner decided
+on 2026-12-10 that every core's test script checks this). This core passes
+as it is: the picture and the turned picture are on the invisible heap
+(`alloc_invisible`), and the drawing switch `g_render` is written and never
+read, so the compiler leaves it out. The test script now runs the check as
+`engine:turbo-states` (`chimera-run --check-turbo-states 100,150,200` on
+the test MIDlet's project, whose picture changes at frames 60 and 70), and
+CI asks for it by name.
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none

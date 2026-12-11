@@ -1056,6 +1056,14 @@ r = open(sys.argv[2], "rb").read()
 nl = r.index(b"\n")
 sys.exit(0 if r[:nl].split() == [str(w).encode(), str(h).encode()] and b"".join(rows) == r[nl + 1:] else 1)
 PY
+	# a Turbo seek runs frames without drawing them and stores states on the
+	# way: each must be the same bytes as a state stored after the same frames
+	# drawn (Chimera's turbo states check)
+	"$runner" --project "$work/proj/test.chimeraProject" "$package" --files "$work/proj" \
+		--check-turbo-states 100,150,200 > "$work/turbo.log" 2>&1
+	turbo_rc=$?
+	check "engine:turbo-states" "states stored at frames 100, 150 and 200 of the test MIDlet's project, after its picture changed, are the same bytes drawn or not: $(sed -n 's/^turbo-states frame \([0-9]*\): \(the same\|differs\).*/\1 \2/p' "$work/turbo.log" | paste -sd, -)" \
+		cond '[ $turbo_rc = 0 ] && [ "$(grep -c ": the same" "$work/turbo.log")" = 3 ]'
 	# --state makes the loaded machine the one the movie starts from: the
 	# rest of the run is a project of its own, from row 0
 	python3 "$root/tests/make-project.py" "$package" "$work/proj/long.chimeraProject" 300 \
@@ -1215,6 +1223,7 @@ PY
 		cond 'tga_is "$work/engrpold.tga" "$work/rpoff.raw" && tga_is "$work/engrpnew.tga" "$work/rpdef.raw" && [ "$(red "$work/rpoff.raw")" = no ] && [ "$(red "$work/rpdef.raw")" = yes ]'
 else
 	report "engine:boot" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
+	report "engine:turbo-states" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:resume" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:screen-size" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
 	report "engine:rotation" SKIP "needs CHIMERA_ROOT with build/dll/chimera-run and build/Cores/freej2me.chimeraCore"
