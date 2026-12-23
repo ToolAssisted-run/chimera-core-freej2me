@@ -428,6 +428,33 @@ text_sq="$(text_square "$work/text60.raw")"
 check "j2me:chinese-unicode" "Chinese text kept as Unicode (in the classes, UTF-8, writeUTF, read through a Reader) is right with the default text encoding and every character has a picture in the core's fonts: the text MIDlet's square is $text_sq (00ff00 green, ff0000 red)" \
 	[ "$text_sq" = 00ff00 ]
 
+# Class.forName on com.sprintpcs.* (chimera#867, upstream freej2me-plus#336):
+# some games probe Class.forName("com.sprintpcs.util.System") as an
+# anti-emulator check and refuse to start a new game if it succeeds. The
+# class-lookup MIDlet checks five squares down the right edge (and an overall
+# square at top right): com.sprintpcs.util.System and com.sprintpcs.media.Clip
+# via Class.forName throw ClassNotFoundException, while Class.forName on
+# java.lang.String and the MIDlet itself, and a direct call to
+# com.sprintpcs.util.System.getSystemState, still succeed.
+classmidlet="$root/build/tests/midlet/test-classcheck.jar"
+class_squares() { python3 - "$1" <<'PY' 2>/dev/null
+import sys
+d = open(sys.argv[1], "rb").read(); nl = d.index(b"\n"); w = int(d[:nl].split()[0]); px = d[nl + 1:]
+names = {(0, 255, 0): "green", (0, 0, 255): "red"}
+ys = (10, 30, 50, 70, 90, 110)
+out = []
+for y in ys:
+    o = (y * w + w - 10) * 4
+    out.append(names.get((px[o], px[o + 1], px[o + 2]), "%02x%02x%02x" % (px[o + 2], px[o + 1], px[o])))
+print("/".join(out))
+PY
+}
+folder classcheck '{}' "$classmidlet"
+box classcheck classcheck --frames 60 --report 60 --vid-out "$work/classcheck60.raw"
+cc_sq="$(class_squares "$work/classcheck60.raw")"
+check "j2me:class-lookup" "Class.forName rejects com.sprintpcs.* with ClassNotFoundException while normal lookups and direct com.sprintpcs.* calls still work (overall/sprint-sys/sprint-clip/string/self/direct: $cc_sq)" \
+	[ "$cc_sq" = green/green/green/green/green/green ]
+
 # ------------------------------------------------- settings, lag and the soundfont (chimera#301)
 # A frame is lag when the game gave the screen no new picture in it. The
 # MIDlet draws, then sleeps 33 ms; since chimera#730 (frames are 1/60 s of
