@@ -1384,6 +1384,52 @@ read, so the compiler leaves it out. The test script now runs the check as
 the test MIDlet's project, whose picture changes at frames 60 and 70), and
 CI asks for it by name.
 
+## 2026-12-23 - Class.forName on com.sprintpcs.* (user-decided, 2026-12-23, chimera#867)
+
+A user reported that Demon Slayer 4 cannot start a new game on the core:
+the sound question answers and the title screen appears, but pressing Fire
+or 5 on New Game does nothing (chimera#867). The same bug was reported
+against upstream FreeJ2ME-Plus 1.53 (TASEmulators/freej2me-plus#336):
+the game runs an anti-emulator check when starting a new game that calls
+`Class.forName("com.sprintpcs.util.System")` and refuses to start if the
+class resolves. Emulators that lack `com.sprintpcs.*` throw
+`ClassNotFoundException` and pass the check; FreeJ2ME-Plus implements
+Sprint PCS classes, so 1.53 returned the class.
+
+Upstream fixed this the day after 1.53 in commits `e7e02305` and
+`f4e04d7b` (for 1.54): `MIDletLoader` instruments single-argument
+`Class.forName(String)` calls to run `MIDletEnhancements.checkClassName`
+before the lookup, throwing `ClassNotFoundException` for any name starting
+with `com.sprintpcs.` while leaving direct references to `com.sprintpcs.*`
+and normal `Class.forName` calls (including the MIDlet's own classes)
+intact.
+
+- **The owner's decision** (user-decided, 2026-12-23): backport upstream
+  commits `e7e02305` and `f4e04d7b` as a patch on top of FreeJ2ME-Plus
+  1.53 (`patches/freej2me-plus/0003-bypass-sprintpcs-drm-check.patch`),
+  keeping `extern/freej2me-plus` pinned at release 1.53 (`52b25f75`)
+  rather than pulling in unreleased post-1.53 commits. The patch can be
+  dropped when the core moves to 1.54.
+- **Test.** New `tests/midlet/src/ClassCheckMIDlet.java`
+  (`test-classcheck.jar`) and test `j2me:class-lookup` in
+  `waterbox/run-gate.sh` (also checked by name in CI). It verifies five
+  cases: `Class.forName("com.sprintpcs.util.System")` and a runtime-built
+  `Class.forName("com.sprintpcs.media.Clip")` both throw
+  `ClassNotFoundException`; `Class.forName("java.lang.String")` and
+  `Class.forName("ClassCheckMIDlet")` still resolve; and a direct call to
+  `com.sprintpcs.util.System.getSystemState("probe")` still succeeds.
+  Run on the unpatched 1.53 core before applying patch 0003,
+  `j2me:class-lookup` failed (`red/red/red/green/green/green`, both
+  `com.sprintpcs.*` lookups loaded instead of throwing); with patch 0003
+  applied, it passed (`green/green/green/green/green/green`).
+- **Measured** on Linux x86-64 against Chimera `acc41af`: `run-gate.sh`
+  passed 78, failed 0, skipped 5 (the commercial games, not in
+  `tests/games-local`); `tests/run-frontend.sh` passed 2, failed 0,
+  skipped 1 (Doom RPG); `test-packages` passed 28, failed 0.
+- **Not tried locally:** Demon Slayer 4 itself (not in the repository),
+  and Windows, macOS, and aarch64 (CI builds and tests Linux x86-64 and
+  Linux aarch64).
+
 ## Not done
 
 - **Games** were run to their menus and a little further (above); none

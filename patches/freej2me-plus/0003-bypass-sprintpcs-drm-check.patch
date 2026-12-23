@@ -1,0 +1,37 @@
+diff --git a/src/org/recompile/mobile/MIDletEnhancements.java b/src/org/recompile/mobile/MIDletEnhancements.java
+index 597b17f7..da61843f 100644
+--- a/src/org/recompile/mobile/MIDletEnhancements.java
++++ b/src/org/recompile/mobile/MIDletEnhancements.java
+@@ -113,4 +113,14 @@ public class MIDletEnhancements
+ 		Mobile.getPlatform().hasLimited = true;
+ 		Mobile.getPlatform().limitFps();
+ 	}
++
++	/* Bypass for some chinese DRMs that look for random class names as an emu indicator. */
++	public static void checkClassName(String name) throws ClassNotFoundException
++	{
++		if (name != null && name.startsWith("com.sprintpcs."))
++		{
++			Mobile.log(Mobile.LOG_WARNING, Mobile.class.getPackage().getName() + "." + Mobile.class.getSimpleName() + ": " + "Bypassing emulator check: " + name);
++			throw new ClassNotFoundException(name);
++		}
++	}
+ }
+diff --git a/src/org/recompile/mobile/MIDletLoader.java b/src/org/recompile/mobile/MIDletLoader.java
+index b0d9cb3c..cdf8fd58 100644
+--- a/src/org/recompile/mobile/MIDletLoader.java
++++ b/src/org/recompile/mobile/MIDletLoader.java
+@@ -1357,6 +1357,13 @@ public class MIDletLoader extends URLClassLoader
+ 				{
+ 					mv.visitMethodInsn(Opcodes.INVOKESTATIC, "org/recompile/mobile/MIDletEnhancements", "noGC", "()V");
+ 				}
++				else if (opcode == Opcodes.INVOKESTATIC && "java/lang/Class".equals(owner) && "forName".equals(name) && "(Ljava/lang/String;)Ljava/lang/Class;".equals(desc)) // Override Class.forName() calls. DRMs use this.
++				{
++					mv.visitInsn(Opcodes.DUP);
++					// Run a quick class check that throws ClassNotFoundException if it's one of the known DRM check classes.
++					mv.visitMethodInsn(Opcodes.INVOKESTATIC, "org/recompile/mobile/MIDletEnhancements", "checkClassName", "(Ljava/lang/String;)V");
++					mv.visitMethodInsn(opcode, owner, name, desc);
++				}
+ 				else if (opcode == INVOKEVIRTUAL && name.equals("getResourceAsStream") && owner.equals("java/lang/Class"))
+ 				{
+ 					mv.visitMethodInsn(INVOKESTATIC, "org/recompile/mobile/Mobile", name, "(Ljava/lang/Class;Ljava/lang/String;)Ljava/io/InputStream;");
